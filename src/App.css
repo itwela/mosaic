@@ -5,20 +5,21 @@
 }
 
 :root {
-  --bg:        #1e1410;
-  --surface:   #2C1F14;
-  --surface-2: #3a2a1a;
-  --stone:     #4a3523;
-  --cream:     #F6F0E6;
-  --cream-dim: #b8a898;
-  --muted:     #7a5c3e;
-  --accent:    #c97d3a;
-  --accent-dk: #a06228;
-  --border:    #3a2a1a;
-  --red:       #c94a3a;
+  /* legacy tokens for the always-dark terminal chrome, in the print's night palette */
+  --bg:        #0b0e13;
+  --surface:   #151a22;
+  --surface-2: #1c222c;
+  --stone:     #2a3340;
+  --cream:     #eef1f5;
+  --cream-dim: #b9c2ce;
+  --muted:     #939dab;
+  --accent:    #94b6ee;
+  --accent-dk: #2f5fa6;
+  --border:    #262e3a;
+  --red:       #d2432c;
 
-  --font-display: "Jomhuria", serif;
-  --font-body: "DM Sans", sans-serif;
+  --font-display: "Shippori Mincho B1", Georgia, serif;
+  --font-body: "Ranade", sans-serif;
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;

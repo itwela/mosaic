@@ -3,6 +3,8 @@
 // with scripted shells and statuses. It is only loaded in dev and only when the
 // page is not running inside Tauri; release builds never include it.
 
+import { oneMocks } from "./preview-one";
+
 const E = "\x1b[";
 const dim = (s: string) => `${E}90m${s}${E}0m`, green = (s: string) => `${E}32m${s}${E}0m`, red = (s: string) => `${E}31m${s}${E}0m`;
 const amber = (s: string) => `${E}33m${s}${E}0m`, blue = (s: string) => `${E}34m${s}${E}0m`, agent = (s: string) => `${E}38;2;224;133;95m${s}${E}0m`;
@@ -72,6 +74,8 @@ function emit(event: string, payload: unknown) {
 const setupPreview = new URLSearchParams(location.search).get("setup");
 const setupState = { disk: setupPreview === "done", hooks: setupPreview === "done", codex: setupPreview === "done", login: setupPreview === "done" || setupPreview === "progress" };
 async function invoke(cmd: string, args: Record<string, any> = {}): Promise<unknown> {
+  const one = oneMocks(cmd, args, emit);
+  if (one !== undefined) return one;
   switch (cmd) {
     case "plugin:event|listen":
       listeners.set(args.event, [...(listeners.get(args.event) ?? []), args.handler]);

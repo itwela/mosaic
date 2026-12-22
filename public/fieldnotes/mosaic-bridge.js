@@ -13,7 +13,7 @@
 
   // Follow Mosaic's theme (Settings > Theme), live.
   const root = window.parent.document.documentElement;
-  const mirrorTheme = () => { document.documentElement.dataset.theme = root.dataset.theme || 'mosaic'; };
+  const mirrorTheme = () => { document.documentElement.dataset.theme = root.dataset.theme || 'day'; };
   mirrorTheme();
   new MutationObserver(mirrorTheme).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 

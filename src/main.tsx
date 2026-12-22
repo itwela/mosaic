@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import FirstRun from "./components/FirstRun";
-import GlassGround from "./components/GlassGround";
+import PrintGround from "./one/PrintGround";
+import { Mark } from "./one/bits";
 import "./components/Boot.css";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import { applyTheme } from "./lib/theme";
+import { applyTheme, getTheme } from "./lib/theme";
 import { hasCurrentSetup, SETUP_RECEIPT_KEY, SetupReceipt } from "./lib/setupIdentity";
 
 applyTheme();
@@ -63,9 +64,9 @@ function MosaicRoot() {
   }
 
   if (checking || error) return <div className="boot" role="status" aria-live="polite">
-    <GlassGround origin="center" />
+    <PrintGround night={getTheme() === "night"} working />
     <div className="boot-mark">
-      <img className="boot-icon" src="/textures/glass-art/icon.png" alt="" />
+      <Mark s={96} />
       <div className="boot-word">mosaic</div>
       {error
         ? <><p className="boot-error">Mosaic could not check setup. {error}</p><button className="boot-retry" onClick={() => location.reload()}>Try again</button></>

@@ -699,7 +699,7 @@ fn keys_path() -> Result<PathBuf, String> {
     Ok(home()?.join(".mosaic").join("keys.json"))
 }
 
-fn saved_key(provider: &str) -> Option<String> {
+pub fn saved_key(provider: &str) -> Option<String> {
     let raw = std::fs::read_to_string(keys_path().ok()?).ok()?;
     let json: serde_json::Value = serde_json::from_str(&raw).ok()?;
     json[provider].as_str().filter(|k| !k.is_empty()).map(str::to_string)

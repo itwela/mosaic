@@ -1,58 +1,100 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { currentMonitor, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import JSZip from "jszip";
-import Sidebar from "./components/Sidebar";
+import Nav from "./one/Nav";
+import Home from "./one/Home";
+import ChatView, { setLightbox } from "./one/ChatView";
+import StudioView from "./one/StudioView";
+import TeamView from "./one/TeamView";
+import LibraryView, { Lightbox, openLightbox } from "./one/LibraryView";
+import ProjectView, { ProjectSide } from "./one/ProjectView";
+import SettingsView from "./one/SettingsView";
+import HelpView from "./one/HelpView";
+import Finder from "./one/Finder";
+import { Notes } from "./one/bits";
+import { applyTextSize, findAis, goTo, projects, setProject, spot } from "./one/store";
+import { homeDir } from "@tauri-apps/api/path";
+import { setHome } from "./ai/home.ts";
+import { startChats } from "./ai/chats.ts";
+import { resumeJobs } from "./ai/studio.ts";
 import WorkspaceGrid from "./components/WorkspaceGrid";
 import AboutView from "./components/AboutView";
-import HelpView from "./components/HelpView";
-import SettingsView from "./components/SettingsView";
-import CommandsView from "./components/CommandsView";
+import CommandsPage from "./one/CommandsPage";
 import AllRunningView from "./components/AllRunningView";
 import FieldnotesView from "./components/FieldnotesView";
 import MeetingsView from "./components/MeetingsView";
 import { listen as listenVoice } from "@tauri-apps/api/event";
 import UndoToast from "./components/UndoToast";
-import GlassGround from "./components/GlassGround";
+import PrintGround from "./one/PrintGround";
+import { useWallView } from "./one/wallview";
+import { Mark } from "./one/bits";
 import Icon from "./components/Icon";
-import { getTheme, useTheme } from "./lib/theme";
-import { AgentStatus, Workspace } from "./types";
+import { useTheme } from "./lib/theme";
+import { Workspace } from "./types";
 import { sessionToMeta, SessionStatus, TabMeta, AgentScreenState, TabSignals } from "./lib/agents";
 import { createWorkspaceBundle, EmbeddedFile, loadWorkspaces, parseWorkspaceBundle, saveWorkspaces, setWorkspaceMutator } from "./store/workspaces";
 import { insertAt, pushUndo } from "./store/undo";
 import { recordCommand } from "./store/commands";
 import { getLastTerminal } from "./store/tasks";
 import "./App.css";
-import "./luxury.css";
-import "./themes/glass.css";
-import "./themes/aero.css";
-
-type View = "workspace" | "all" | "about" | "help" | "settings" | "commands" | "fieldnotes" | "meetings";
+import "./themes/panes.css";
+import "./one/one.css";
+import "./one/objects.css";
+import "./one/print.css";
 
 const STATUS_POLL_MS = 2000;
 
 export default function App() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>(loadWorkspaces);
-  const [activeId, setActiveId] = useState<string>(workspaces[0].id);
-  const [mountedWorkspaces, setMountedWorkspaces] = useState<Set<string>>(() => new Set([workspaces[0].id]));
+  const here = spot.use(), prefs = projects.use();
+  const [finding, setFinding] = useState(false);
+  // The project on screen, or the last one that was.
+  const [lastId, setLastId] = useState<string>(workspaces[0]?.id ?? "");
+  const activeId = here.at === "project" && here.project && workspaces.some((w) => w.id === here.project) ? here.project : lastId;
+  const activeWs = workspaces.find((w) => w.id === activeId);
+  const side = prefs[activeId]?.side ?? "panes";
+  const view = here.at === "project" ? (side === "panes" ? "workspace" : "overview") : here.at;
+  useEffect(() => { if (here.at === "project" && here.project) setLastId(here.project); }, [here]);
+  const openProject = (id: string, panes = false) => { if (panes) setProject(id, { side: "panes" }); goTo({ at: "project", project: id }); };
+  const [studioOpened, setStudioOpened] = useState(false);
+  useEffect(() => { if (view === "studio") setStudioOpened(true); }, [view]);
   useEffect(() => {
+    applyTextSize(); void homeDir().then(setHome, () => {}).then(() => { void startChats(); resumeJobs(); }); void findAis(); setLightbox((p) => openLightbox(p));
+    const keys = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      // Inside a terminal, Control belongs to the shell.
+      if (e.ctrlKey && !e.metaKey && (e.target as Element)?.closest?.(".terminal-root")) return;
+      const k = e.key.toLowerCase();
+      if (k === "k") { e.preventDefault(); e.stopPropagation(); setFinding((f) => !f); }
+      else if (k === "n") { e.preventDefault(); goTo({ at: "home" }); setTimeout(() => document.querySelector<HTMLTextAreaElement>(".hero textarea")?.focus(), 60); }
+      else if (k === ",") { e.preventDefault(); goTo({ at: "settings" }); }
+    };
+    window.addEventListener("keydown", keys, true);
+    return () => window.removeEventListener("keydown", keys, true);
+  }, []);
+  const [mountedWorkspaces, setMountedWorkspaces] = useState<Set<string>>(new Set());
+  // Terminals only start once you open them, and then never restart.
+  useEffect(() => {
+    if (view !== "workspace" && view !== "all") return;
     setMountedWorkspaces((prev) => {
-      if (prev.has(activeId)) return prev;
+      if (view === "all" || prev.has(activeId)) return prev;
       const next = new Set(prev);
       next.add(activeId);
       return next;
     });
-  }, [activeId]);
-  const [view, setView] = useState<View>("workspace");
-  const theme = useTheme();
+  }, [activeId, view]);
+  const theme = useTheme(), wall = useWallView(workspaces);
+  // The light's own colours run through the whole window: fills, links, the lit tile in the logo.
+  useEffect(() => { const r = document.documentElement.style, l = wall.look; r.setProperty("--who", l.sky); r.setProperty("--who-deep", l.deep); r.setProperty("--who-night", l.night); r.setProperty("--frost", `url("${l.frost}")`); }, [wall.look]);
   // Field notes stays mounted after its first open so switching back is instant.
   const [fieldnotesOpened, setFieldnotesOpened] = useState(false);
   useEffect(() => { if (view === "fieldnotes") setFieldnotesOpened(true); }, [view]);
   const [openMeeting, setOpenMeeting] = useState<string | null>(null);
   useEffect(() => {
-    const u = listenVoice<{ id: string }>("voice-open-meeting", (e) => { setOpenMeeting(e.payload.id); setView("meetings"); });
+    const u = listenVoice<{ id: string }>("voice-open-meeting", (e) => { setOpenMeeting(e.payload.id); goTo({ at: "meetings" }); });
     return () => { u.then((f) => f()); };
   }, []);
   const [tabMeta, setTabMeta] = useState<Record<string, TabMeta>>({});
@@ -159,9 +201,8 @@ export default function App() {
             const position = await appWindow.outerPosition();
             screenshotNormal = { size, position };
             const monitor = await currentMonitor() ?? await primaryMonitor();
-            const pill = getTheme() === "mosaic";
-            const w = pill ? 304 : 360;
-            const h = pill ? 64 : 200;
+            const w = 304;
+            const h = 64;
             const mx = monitor?.position.x ?? 0;
             const my = monitor?.position.y ?? 0;
             const mw = monitor?.size.width ?? 0;
@@ -289,26 +330,6 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const workspaceStatus = useMemo(() => {
-    const map: Record<string, AgentStatus> = {};
-    for (const ws of workspaces) {
-      let attention = false;
-      let running = false;
-      let terminal = false;
-      for (const panel of ws.panels) {
-        if (panel.type === "launcher") continue;
-        for (const tab of panel.tabs) {
-          const status = tabMeta[tab.id]?.status ?? "idle";
-          if (status === "attention") attention = true;
-          else if (status === "running") running = true;
-          else if (status === "terminal") terminal = true;
-        }
-      }
-      map[ws.id] = attention ? "attention" : running ? "running" : terminal ? "terminal" : "idle";
-    }
-    return map;
-  }, [workspaces, tabMeta]);
-
   // Commands → Tasks "Run": jump to the terminal last typed in and send the script.
   useEffect(() => {
     const run = (event: Event) => {
@@ -316,8 +337,7 @@ export default function App() {
       const termId = getLastTerminal();
       const ws = termId ? workspaces.find((w) => w.panels.some((p) => p.tabs.some((t) => t.id === termId))) : undefined;
       if (!termId || !ws) { done(false); return; }
-      setActiveId(ws.id);
-      setView("workspace");
+      openProject(ws.id, true);
       invoke("pty_write", { id: termId, data: `${data}\r` }).then(() => done(true), () => done(false));
     };
     window.addEventListener("mosaic-run-task", run);
@@ -329,9 +349,8 @@ export default function App() {
   }
 
   function addWorkspace(ws: Workspace) {
-    setView("workspace");
     setWorkspaces((prev) => [...prev, ws]);
-    setActiveId(ws.id);
+    openProject(ws.id);
   }
 
   function renameWorkspace(id: string, name: string) {
@@ -344,14 +363,14 @@ export default function App() {
     if (!ws) return;
     const remaining = workspaces.filter((w) => w.id !== id);
     setWorkspaces(remaining);
-    if (activeId === id) setActiveId(remaining[0].id);
+    if (lastId === id) setLastId(remaining[0]?.id ?? "");
+    if (here.project === id) goTo({ at: "home" });
     // Its shells keep running until the undo window closes.
     pushUndo(
-      `Deleted workspace "${ws.name}"`,
+      `Deleted "${ws.name}"`,
       () => {
         setWorkspaces((cur) => (cur.some((w) => w.id === ws.id) ? cur : insertAt(cur, index, ws)));
-        setActiveId(ws.id);
-        setView("workspace");
+        openProject(ws.id);
       },
       () => {
         for (const panel of ws.panels) {
@@ -416,8 +435,7 @@ export default function App() {
         const duplicateCount = workspaces.filter((ws) => ws.name === imported.name).length;
         const workspace = duplicateCount ? { ...imported, name: `${imported.name} (${duplicateCount + 1})` } : imported;
         setWorkspaces((prev) => [...prev, workspace]);
-        setActiveId(workspace.id);
-        setView("workspace");
+        openProject(workspace.id);
       } catch (error) {
         window.alert(error instanceof Error ? error.message : "Could not import that workspace.");
       }
@@ -427,13 +445,9 @@ export default function App() {
     else reader.readAsText(file);
   }
 
-  function toggleView(v: View) {
-    setView((cur) => (cur === v ? "workspace" : v));
-  }
-
   return (
     <div className="app" data-view={view} data-tucked={tucked || undefined}>
-      {theme === "mosaic" && <GlassGround />}
+      <PrintGround working={wall.working} night={theme === "night"} />
       {tucked && (() => {
         const metas = Object.values(tabMeta);
         const working = metas.filter((m) => m.status === "running").length;
@@ -445,7 +459,7 @@ export default function App() {
             onClick={() => screenshotToggleRef.current()}
             title="Bring Mosaic back (⌘⇧S)"
           >
-            <img src="/textures/glass-art/icon.png" alt="" className="tucked-mark" />
+            <Mark />
             <span className="tucked-name">mosaic</span>
             {working > 0 && <span className="tucked-count tucked-working">{working}</span>}
             {waiting > 0 && <span className="tucked-count tucked-waiting">{waiting}</span>}
@@ -453,39 +467,38 @@ export default function App() {
           </button>
         );
       })()}
-      <Sidebar
+      <Nav
         workspaces={workspaces}
-        activeId={activeId}
-        workspaceStatus={workspaceStatus}
         tabMeta={tabMeta}
-        view={view}
-        onSelect={(id) => { setActiveId(id); setView("workspace"); }}
+        onOpen={(id) => openProject(id)}
         onAdd={addWorkspace}
         onRename={renameWorkspace}
         onDelete={deleteWorkspace}
         onReorder={reorderWorkspaces}
         onExport={exportWorkspace}
         onImport={importWorkspace}
-        onAbout={() => toggleView("about")}
-        onHelp={() => toggleView("help")}
-        onSettings={() => toggleView("settings")}
-        onCommands={() => toggleView("commands")}
-        onFieldnotes={() => toggleView("fieldnotes")}
-        onMeetings={() => toggleView("meetings")}
-        onAllRunning={() => setView("all")}
+        onFind={() => setFinding(true)}
+        onTuck={() => screenshotToggleRef.current()}
       />
+      <main className="stage one">
+      {view === "home" && <Home workspaces={workspaces} tabMeta={tabMeta} onOpenProject={openProject} />}
+      {view === "chat" && here.chat && <ChatView key={here.chat} id={here.chat} />}
+      {studioOpened && <StudioView visible={view === "studio"} />}
+      {view === "team" && <TeamView />}
+      {view === "library" && <LibraryView />}
+      {view === "overview" && activeWs && <ProjectView key={activeId} w={activeWs} i={workspaces.indexOf(activeWs)} tabMeta={tabMeta} onPanes={() => openProject(activeId, true)} side={<ProjectSide id={activeId} side="overview" />} />}
       {view === "all" && (
         <AllRunningView
           workspaces={workspaces}
           tabMeta={tabMeta}
-          onOpenWorkspace={(id) => { setActiveId(id); setView("workspace"); }}
+          onOpenWorkspace={(id) => openProject(id, true)}
           onToggleScreenshot={() => screenshotToggleRef.current()}
         />
       )}
       {view === "about" && <AboutView />}
       {view === "help" && <HelpView />}
       {view === "settings" && <SettingsView />}
-      {view === "commands" && <CommandsView onToggleScreenshot={() => screenshotToggleRef.current()} />}
+      {view === "commands" && <CommandsPage />}
       <MeetingsView visible={view === "meetings"} openId={openMeeting} />
       {fieldnotesOpened && <FieldnotesView visible={view === "fieldnotes"} onToggleScreenshot={() => screenshotToggleRef.current()} />}
 
@@ -501,9 +514,14 @@ export default function App() {
             tabMeta={tabMeta}
             onUpdate={updateWorkspace}
             onToggleScreenshot={() => screenshotToggleRef.current()}
+            side={<ProjectSide id={ws.id} side="panes" />}
           />
         </div>
       ))}
+      </main>
+      <Lightbox />
+      <Notes />
+      {finding && <Finder workspaces={workspaces} onOpenProject={(id) => openProject(id)} onClose={() => setFinding(false)} />}
       <UndoToast />
     </div>
   );

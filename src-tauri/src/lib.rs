@@ -1,6 +1,8 @@
 mod setup;
 mod voice;
 mod agents;
+mod engine;
+mod hub;
 mod fieldnotes;
 mod pty;
 mod screenshots;
@@ -179,8 +181,9 @@ fn restore_exported_file(workspace_name: String, name: String, data: String) -> 
 
 #[tauri::command]
 async fn open_path(path: String) -> Result<(), String> {
+    let target = if path.starts_with('~') { engine::expand(&path).to_string_lossy().into_owned() } else { path };
     std::process::Command::new("open")
-        .arg(&path)
+        .arg(&target)
         .spawn()
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -321,6 +324,7 @@ pub fn run() {
                 .build(),
         )
         .manage(AppState { pty_manager })
+        .manage(engine::Engine::default())
         .setup(|app| {
             use tauri_plugin_global_shortcut::GlobalShortcutExt;
             #[cfg(desktop)]
@@ -331,16 +335,20 @@ pub fn run() {
                 }
             }
             voice::start(app.handle());
+            // Ask the login shell for PATH now, so the first message doesn't wait for it.
+            std::thread::spawn(|| { engine::user_path(); });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![voice::voice_meetings, voice::voice_meeting, voice::voice_delete_meeting, voice::voice_notes, voice::voice_clients, voice::voice_set_meeting_client, voice::voice_permission, setup::setup_identity, setup::setup_folders, setup::setup_disk_access, setup::setup_open_disk_settings, setup::setup_codex_enabled, setup::setup_enable_codex, pty_create, pty_write, pty_resize, pty_kill, list_applications, open_path, open_privacy_settings, set_window_tucked, get_file_preview, read_file_for_export, restore_exported_file, pty_statuses, screenshots::list_screenshots, screenshots::screenshot_thumbnail, agents::agent_hooks_installed, agents::install_agent_hooks, agents::provider_usage, agents::set_provider_key, agents::antigravity_login, agents::claude_web_login, agents::claude_resets, fieldnotes::fieldnotes_load_client_source, fieldnotes::fieldnotes_load_clients, fieldnotes::fieldnotes_load_state, fieldnotes::fieldnotes_save_state, fieldnotes::fieldnotes_import_screenshot, fieldnotes::fieldnotes_save_screenshot_data, fieldnotes::fieldnotes_read_screenshot, fieldnotes::fieldnotes_remove_screenshot, fieldnotes::fieldnotes_write_export, fieldnotes::fieldnotes_write_pdf])
+        .invoke_handler(tauri::generate_handler![engine::engine_detect, engine::engine_start, engine::engine_send, engine::engine_stop, hub::chats_list, hub::chat_load, hub::chat_save, hub::chat_delete, hub::past_sessions, hub::past_read, hub::team, hub::project_photo, hub::photo_data, hub::file_info, hub::reveal_path, hub::attach_data, hub::keep_file, hub::library_list, hub::library_trash, hub::fal_ready, hub::fal_start, hub::fal_check, hub::fal_download, hub::zen_status, hub::zen_start, voice::voice_meetings, voice::voice_meeting, voice::voice_delete_meeting, voice::voice_notes, voice::voice_clients, voice::voice_set_meeting_client, voice::voice_permission, setup::setup_identity, setup::setup_folders, setup::setup_disk_access, setup::setup_open_disk_settings, setup::setup_codex_enabled, setup::setup_enable_codex, pty_create, pty_write, pty_resize, pty_kill, list_applications, open_path, open_privacy_settings, set_window_tucked, get_file_preview, read_file_for_export, restore_exported_file, pty_statuses, screenshots::list_screenshots, screenshots::screenshot_thumbnail, agents::agent_hooks_installed, agents::install_agent_hooks, agents::provider_usage, agents::set_provider_key, agents::antigravity_login, agents::claude_web_login, agents::claude_resets, fieldnotes::fieldnotes_load_client_source, fieldnotes::fieldnotes_load_clients, fieldnotes::fieldnotes_load_state, fieldnotes::fieldnotes_save_state, fieldnotes::fieldnotes_import_screenshot, fieldnotes::fieldnotes_save_screenshot_data, fieldnotes::fieldnotes_read_screenshot, fieldnotes::fieldnotes_remove_screenshot, fieldnotes::fieldnotes_write_export, fieldnotes::fieldnotes_write_pdf])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|_app, event| {
+        .run(|app, event| {
             // llama.cpp's Metal backend aborts in its static destructors if the model is still
             // loaded when the process exits, which macOS reports as "quit unexpectedly".
             // Everything we need is saved by now, so leave without running C++ destructors.
             if let tauri::RunEvent::Exit = event {
+                engine::stop_all(app);
+                hub::zen_stop();
                 unsafe extern "C" { fn _exit(code: i32) -> !; }
                 unsafe { _exit(0) }
             }

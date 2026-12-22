@@ -1,0 +1,108 @@
+/* Field notes in Mosaic's own look, by day and by night. mosaic-bridge.js
+   mirrors data-theme from the window around it. */
+@font-face { font-family: "Ranade"; src: url("/fonts/Ranade-Regular.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Ranade"; src: url("/fonts/Ranade-Medium.woff2") format("woff2"); font-weight: 500 600; }
+@font-face { font-family: "Ranade"; src: url("/fonts/Ranade-Bold.woff2") format("woff2"); font-weight: 650 800; }
+@font-face { font-family: "Shippori Mincho B1"; src: url("/fonts/ShipporiMincho-Medium.woff2") format("woff2"); font-weight: 400 550; }
+@font-face { font-family: "Shippori Mincho B1"; src: url("/fonts/ShipporiMinchoB1-Bold.woff2") format("woff2"); font-weight: 600 800; }
+:root[data-theme] { color-scheme: light; font-family: "Ranade", sans-serif; background: #fff; color: var(--ink); --ink: #0d0f12; --muted: #4b525c; --dim: #666e79; --line: rgba(13, 15, 18, 0.1); --pane: #fff; --raise: #f1f3f6; --raise-2: #e4e8ed; --panel: var(--raise); --raised: var(--raise-2); --ember: var(--ink); --lead: transparent; --piece: var(--raise); --piece-hot: var(--raise-2); --main: #0d0f12; --main-ink: #fff; --good: #0c7448; --bad: #c1202f; --busy: #1f56d8; }
+:root[data-theme="night"] { color-scheme: dark; background: #14161a; --ink: #f4f6f8; --muted: #b6bdc7; --dim: #929aa5; --line: rgba(255, 255, 255, 0.1); --pane: #14161a; --raise: #212429; --raise-2: #2e323a; --main: #fff; --main-ink: #0d0f12; --good: #4fd59a; --bad: #ff8088; --busy: #8fb4ff; }
+:root[data-theme] body { padding: 0; background: var(--pane); font-family: inherit; }
+:root[data-theme] .shell { border: 0 !important; border-radius: 12px; background: var(--raise); backdrop-filter: none; box-shadow: none !important; }
+:root[data-theme] .top-shell { border-radius: 12px; background: var(--raise); border-bottom: 0 !important; box-shadow: none !important; }
+:root[data-theme] .masthead { ; }
+:root[data-theme] .masthead h1, :root[data-theme] .list-heading h2, :root[data-theme] .dialog-head strong { font-family: "Shippori Mincho B1", sans-serif; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; text-shadow: none !important; }
+:root[data-theme] .masthead h1 { font-size: 30px; line-height: 1.1; }
+:root[data-theme] .list-heading h2 { font-size: 22px; line-height: 1.15; }
+:root[data-theme] .dialog-head strong { font-size: 20px; line-height: 1.2; }
+:root[data-theme] .eyebrow { color: var(--good); font-weight: 700; }
+:root[data-theme] .client-label, :root[data-theme] .save-state, :root[data-theme] .summary-stats, :root[data-theme] .count, :root[data-theme] footer { color: var(--muted); }
+:root[data-theme] .summary-stats strong { color: var(--ink); }
+:root[data-theme] .save-dot { background: var(--raise) !important; box-shadow: none !important; }
+:root[data-theme] .button, :root[data-theme] .filter-cycle, :root[data-theme] .client-add-btn, :root[data-theme] .add-task-btn, :root[data-theme] .zoom-button, :root[data-theme] .zoom-level, :root[data-theme] .file-menu summary, :root[data-theme] .detail-trigger, :root[data-theme] .note-trigger, :root[data-theme] .evidence-trigger, :root[data-theme] .status-button, :root[data-theme] .tab, :root[data-theme] .tab[data-complete="true"], :root[data-theme] .client-menu-button { border: 0 !important; border-radius: 12px; background: var(--piece); box-shadow: none !important; color: var(--ink); text-shadow: none !important; }
+:root[data-theme] .button:hover, :root[data-theme] .filter-cycle:hover, :root[data-theme] .client-add-btn:hover, :root[data-theme] .add-task-btn:hover, :root[data-theme] .zoom-button:hover, :root[data-theme] .zoom-level:hover, :root[data-theme] .detail-trigger:hover, :root[data-theme] .note-trigger:hover, :root[data-theme] .evidence-trigger:hover, :root[data-theme] .tab:hover, :root[data-theme] .client-menu-button:hover, :root[data-theme] .client-menu.open .client-menu-button, :root[data-theme] .file-menu[open] > summary { background: var(--piece-hot); color: var(--ink); box-shadow: none !important; }
+:root[data-theme] .tab.active, :root[data-theme] .tab[data-complete="true"].active, :root[data-theme] .button.primary { background: var(--main); color: var(--main-ink); text-shadow: none !important; box-shadow: none !important; }
+:root[data-theme] .button.primary:hover { background: var(--main); color: var(--main-ink); }
+:root[data-theme] .client-menu-button::after { color: var(--muted); }
+:root[data-theme] .search input, :root[data-theme] .text-input, :root[data-theme] .note-dialog textarea { border: 0 !important; border-radius: 12px; background: var(--raise) !important; box-shadow: none !important; color: var(--ink); }
+:root[data-theme] .search input::placeholder { color: var(--dim); }
+:root[data-theme] .search input:focus-visible, :root[data-theme] .text-input:focus-visible, :root[data-theme] .note-dialog textarea:focus-visible { box-shadow: none !important; }
+:root[data-theme] .tab-badge, :root[data-theme] .group-progress { color: var(--muted); }
+:root[data-theme] .tab.active .tab-badge { color: var(--main-ink); }
+:root[data-theme] .group-progress[data-state="active"], :root[data-theme] .tab-badge[data-state="active"] { background: var(--raise) !important; border: 0 !important; color: var(--ink) !important; }
+:root[data-theme] .group-progress[data-state="done"], :root[data-theme] .tab-badge[data-state="done"] { background: var(--good) !important; border: 0 !important; color: var(--main-ink); text-shadow: none !important; }
+:root[data-theme] .progress { height: 8px; border: 0 !important; border-radius: 999px; background: var(--raise); box-shadow: none !important; }
+:root[data-theme] .progress i { border-radius: 999px; background: var(--raise); }
+:root[data-theme] .tab-progress-bar, :root[data-theme] .group-progress-bar { background: var(--ink) !important; }
+:root[data-theme] .tab[data-complete="true"] .tab-progress-bar, :root[data-theme] .workstream[data-complete="true"] .group-progress-bar { background: var(--good) !important; box-shadow: none !important; }
+:root[data-theme] .workstream, :root[data-theme] .workstream[data-complete="true"] { border: 0 !important; border-radius: 12px; background: var(--raise); box-shadow: none !important; }
+:root[data-theme] .workstream > summary, :root[data-theme] .workstream[data-complete="true"] > summary { background: var(--raise); }
+:root[data-theme] .workstream > summary:hover { background: var(--raise); }
+:root[data-theme] .workstream[open] > summary { border-bottom: 0 !important; }
+:root[data-theme] .group-title { color: var(--ink); }
+:root[data-theme] .group-number, :root[data-theme] .number { color: var(--dim); }
+:root[data-theme] .workstream[data-complete="true"] .group-number { color: var(--good); }
+:root[data-theme] .group-chevron { color: var(--muted); }
+:root[data-theme] .group-items { background: var(--raise); }
+:root[data-theme] .item { --heat: var(--busy); border: 0 !important; border-radius: 12px; background: var(--raise); box-shadow: none !important; }
+:root[data-theme] .item[data-status=in-progress] { --heat: var(--busy); }
+:root[data-theme] .item[data-status=done] { --heat: var(--good); background: var(--raise); }
+:root[data-theme] .item[data-status=blocked] { --heat: var(--bad); background: var(--raise); }
+:root[data-theme] .item-title { color: var(--ink); }
+:root[data-theme] .item[data-status=done] .item-title, :root[data-theme] .item[data-status=done] .item-title:after { color: var(--good); }
+:root[data-theme] .note-preview, :root[data-theme] .detail-copy { color: var(--muted); }
+:root[data-theme] .status-button { color: var(--muted); }
+:root[data-theme] .status-button[data-state=in-progress] { background: var(--main); color: var(--main-ink); text-shadow: none !important; }
+:root[data-theme] .status-button[data-state=done] { background: var(--good); color: var(--main-ink); text-shadow: none !important; }
+:root[data-theme] .status-button[data-state=blocked] { background: var(--bad); color: var(--main-ink); text-shadow: none !important; }
+:root[data-theme] .status-button[data-state] .status-icon { ; }
+:root[data-theme] .attachment img { border: 0 !important; border-radius: 12px; background: #fff; }
+:root[data-theme] .attachment figcaption { color: var(--muted); }
+:root[data-theme] .drop-target { box-shadow: none !important; }
+:root[data-theme] .file-menu-panel, :root[data-theme] .client-menu-panel { border: 0 !important; border-radius: 12px; background: var(--raise) !important; box-shadow: none !important; }
+:root[data-theme] .file-menu-label { color: var(--good); font-weight: 700; }
+:root[data-theme] .file-menu-label:not(:first-child) { ; }
+:root[data-theme] .file-menu-item, :root[data-theme] .client-menu-item { color: var(--ink); }
+:root[data-theme] .file-menu-item:hover, :root[data-theme] .file-menu-item:focus-visible, :root[data-theme] .client-menu-item:hover, :root[data-theme] .client-menu-item:focus-visible { color: var(--ink); background: var(--raise); }
+:root[data-theme] .client-menu-item[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+:root[data-theme] .client-menu-item::before { ; }
+:root[data-theme] .client-menu-item[aria-selected="true"]::before { background: var(--raise); }
+:root[data-theme] .note-dialog, :root[data-theme] .detail-dialog { border: 0 !important; border-radius: 12px; background: var(--raise); color: var(--ink); box-shadow: none !important; }
+:root[data-theme] .note-dialog::backdrop, :root[data-theme] .detail-dialog::backdrop, :root[data-theme] .image-viewer::backdrop { background: var(--raise); backdrop-filter: none; }
+:root[data-theme] .field-label { color: var(--muted); }
+:root[data-theme] .icon-button { color: var(--muted); }
+:root[data-theme] .image-viewer img { border: 0 !important; border-radius: 12px; box-shadow: none !important; }
+:root[data-theme].in-pane .shell { border: 0 !important; border-radius: 0; box-shadow: none !important; background: var(--raise); }
+:root[data-theme].in-pane .top-shell { border-radius: 0; }
+:root[data-theme] .file-body { color: var(--ink); }
+:root[data-theme] .file-chip { background: var(--raise); }
+:root[data-theme] .file-text, :root[data-theme] .markdown pre, :root[data-theme] .markdown th { background: var(--raise); }
+:root[data-theme] .markdown code { background: var(--raise); }
+:root[data-theme] .markdown th, :root[data-theme] .markdown td, :root[data-theme] .file-text, :root[data-theme] .markdown pre { ; }
+:root[data-theme] .masthead .brand { display: none; }
+:root[data-theme] .masthead { justify-content: flex-start; }
+:root[data-theme] .top-shell { border-bottom: 0 !important; background: none; box-shadow: none !important; }
+:root[data-theme] .shell, :root[data-theme].in-pane .shell { max-width: none; padding: 0 clamp(14px, 2.4vw, 36px) 28px; border: 0; border-radius: 0; background: var(--pane); box-shadow: none; }
+:root[data-theme] .top-shell { top: 0; margin: 0 calc(-1 * clamp(14px, 2.4vw, 36px)); padding: 10px clamp(14px, 2.4vw, 36px) 10px; background: var(--pane); border: 0; box-shadow: none; }
+:root[data-theme] .masthead { border: 0; }
+:root[data-theme] :is(.button, .filter-cycle, .client-add-btn, .add-task-btn, .zoom-button, .zoom-level, .file-menu summary, .detail-trigger, .note-trigger, .evidence-trigger, .status-button, .client-menu-button, .client-select, .search input, .text-input, textarea) { font-family: "Ranade", sans-serif; font-size: 14.5px; font-weight: 600; }
+:root[data-theme] :is(.toolbar .button, .filter-cycle, .zoom-button, .zoom-level, .client-add-btn, .client-menu-button, .search input, .file-menu summary) { height: 40px; min-height: 40px; } :root[data-theme] .zoom-controls { height: 40px; gap: 4px; } :root[data-theme] .file-menu summary { display: inline-flex; align-items: center; } :root[data-theme] .search span { top: 9px; } :root[data-theme] .search input { font-weight: 500; padding-left: 36px; }
+:root[data-theme] .tab { height: auto; min-height: 56px; border: 0 !important; border-radius: 14px; font: 600 15px "Ranade", sans-serif; background: var(--raise) !important; color: var(--ink); } :root[data-theme] .tab.active { background: var(--main) !important; color: var(--main-ink); }
+:root[data-theme] :is(.tab-badge, .group-progress) { border: 0 !important; background: var(--raise-2) !important; color: var(--ink) !important; border-radius: 8px; font-size: 13px; font-weight: 600; } :root[data-theme] .group-progress[data-state="done"], :root[data-theme] .tab-badge[data-state="done"] { background: var(--good) !important; color: var(--pane) !important; }
+:root[data-theme] .eyebrow { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); } :root[data-theme] .list-heading { height: auto; min-height: 62px; } :root[data-theme] .list-heading h2 { font: 600 30px/1.1 "Shippori Mincho B1", sans-serif; letter-spacing: -0.03em; }
+:root[data-theme] :is(.summary-stats, .summary-stats strong, .count, .client-label, .save-state, footer) { font-size: 14px; letter-spacing: 0; text-transform: none; } :root[data-theme] .progress { height: 10px; border-radius: 10px; background: var(--raise-2); } :root[data-theme] .progress i { border-radius: 10px; background: var(--good); } :root[data-theme] .save-dot { background: var(--good) !important; border-radius: 3px; }
+:root[data-theme] .workstream, :root[data-theme] .workstream[data-complete="true"] { margin-bottom: 8px; border: 0; border-radius: 18px; background: var(--raise); box-shadow: none; } :root[data-theme] .workstream > summary, :root[data-theme] .workstream[data-complete="true"] > summary { height: auto; min-height: 54px; padding: 8px 18px; background: none; } :root[data-theme] .workstream > summary:hover { background: var(--raise-2); } :root[data-theme] .group-title { font: 600 18px "Shippori Mincho B1", sans-serif; letter-spacing: -0.015em; } :root[data-theme] .group-number { font-size: 14px; } :root[data-theme] .group-items { background: none; padding: 4px 8px 10px; }
+:root[data-theme] .item, :root[data-theme] .item[data-status] { border: 0 !important; border-radius: 14px; background: var(--pane); box-shadow: none !important; } :root[data-theme] .item-title { font-size: 15.5px; } :root[data-theme] .item[data-status=done] .item-title { color: var(--muted); } :root[data-theme] .note-preview { font-size: 14px; }
+:root[data-theme] :is(.file-menu-panel, .client-menu-panel, .note-dialog, .detail-dialog) { border: 0 !important; border-radius: 20px; background: var(--pane) !important; box-shadow: 0 0 0 1px var(--line), 0 24px 60px rgba(0, 0, 0, 0.35) !important; } :root[data-theme] .file-menu-label { font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--dim); border: 0 !important; } :root[data-theme] :is(.file-menu-item, .client-menu-item) { min-height: 38px; border: 0 !important; border-radius: 11px; font: 600 14.5px "Ranade", sans-serif; } :root[data-theme] .dialog-head strong { font: 600 24px "Shippori Mincho B1", sans-serif; letter-spacing: -0.02em; color: var(--ink); } :root[data-theme] .button.primary { background: var(--main); color: var(--main-ink); }
+:root[data-theme] dialog::backdrop { background: rgba(8, 9, 11, 0.6) !important; backdrop-filter: none !important; }
+:root[data-theme] .list-heading h2 { white-space: normal; overflow: visible; } :root[data-theme] ::-webkit-scrollbar { width: 8px; height: 0; } :root[data-theme] ::-webkit-scrollbar-thumb { border-radius: 8px; background: var(--raise-2); } @media (max-width: 600px) { :root[data-theme] .list-heading h2 { font-size: 24px; } :root[data-theme] .group-title { font-size: 16px; } }
+
+/* The Print Pulled: the same tokens as Mosaic around it. Cool washi by day, sumi on indigo by night,
+   Prussian blue for what you press, vermilion only for trouble. */
+:root[data-theme] { background: #f7f9fa; --ink: #10151c; --muted: #353f4c; --dim: #4f5966; --line: rgba(20, 30, 48, 0.12); --pane: #f7f9fa; --raise: #eceff3; --raise-2: #e0e5eb; --main: #23487f; --main-ink: #fff; --good: #1f6b3e; --bad: #a8321f; --busy: #23487f; }
+:root[data-theme="night"] { background: #151a22; --ink: #eef1f5; --muted: #b9c2ce; --dim: #939dab; --line: rgba(226, 234, 248, 0.1); --pane: #151a22; --raise: #1c222c; --raise-2: #262e3a; --main: #2f5fa6; --main-ink: #fff; --good: #5ccf95; --bad: #ff9a85; --busy: #94b6ee; }
+:root[data-theme] .masthead h1, :root[data-theme] .list-heading h2, :root[data-theme] .dialog-head strong { letter-spacing: -0.005em; }
+:root[data-theme] :is(.shell, .top-shell, .workstream, .search input, .text-input, .note-dialog textarea) { border-radius: 9px; }
+/* every control and label in Ranade, even where the old sheets set Inter, DM Sans or Jomhuria */
+:root[data-theme] body, :root[data-theme] body :not(code, pre, kbd, samp) { font-family: "Ranade", -apple-system, sans-serif; }
+:root[data-theme] :is(.masthead h1, .list-heading h2, .dialog-head strong) { font-family: "Shippori Mincho B1", Georgia, serif !important; line-height: 1.15 !important; }

@@ -33,7 +33,7 @@ export default function FieldnotesView({ visible, onToggleScreenshot }: { visibl
         {onToggleScreenshot && (
           <div className="grid-toolbar-actions">
             <button className="grid-tuck-btn" onClick={onToggleScreenshot} title="Tuck to corner (⌘⇧S)">
-              <Icon name="tuck" />tuck
+              <Icon name="tuck" />Tuck
             </button>
           </div>
         )}

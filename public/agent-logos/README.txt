@@ -1,1 +1,2 @@
 Brand icons from Lobe Icons (https://github.com/lobehub/lobe-icons), MIT license in LICENSE. Monochrome icons are rendered white for dark backgrounds. Brand trademarks belong to their respective owners.
+claude.svg, gemini.svg and deepseek.svg are the brand-colour versions (claude-color, gemini-color, deepseek-color), which read on light and dark grounds. openai.svg, grok.svg and cursor.svg are white for dark grounds; the *-black.svg copies are for light grounds.

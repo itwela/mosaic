@@ -1,25 +1,24 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { version } from "../../src-tauri/tauri.conf.json";
-import "./AboutView.css";
+import { LIGHTS, type LightId } from "../one/lights";
 
+// About Mosaic: who made it, what it is printed with, and the photographs the projects wear, each with its label.
 export default function AboutView() {
-  return (
-    <div className="about-view">
-      <div className="about-card">
-        <img src="/cc-logo.svg" alt="Caveman Creative" className="about-logo-img" />
-        <h1 className="about-brand">Caveman Creative</h1>
-        <div className="about-est">Est. 2026</div>
-        <div className="about-divider" />
-        <p className="about-tagline">Making tech make sense.</p>
-        <div className="about-meta">
-          <span>Technology</span>
-          <span className="about-dot">·</span>
-          <span>Education</span>
-          <span className="about-dot">·</span>
-          <span>Productivity</span>
-        </div>
-        <div className="about-handle">@cavemancreativehq</div>
-        <div className="about-version">mosaic v{version}</div>
-      </div>
-    </div>
-  );
+  return <div className="page about"><header className="bar" data-tauri-drag-region><h1 className="bar-title">About</h1></header><div className="page-scroll about-room">
+    <aside className="plate">
+      <span className="about-logo"><img src="/cc-logo.svg" alt="" /></span>
+      <h2>Mosaic</h2>
+      <p className="plate-by">Made by Caveman Creative</p>
+      <p>Making tech make sense. Est. 2026, @cavemancreativehq</p>
+      <p className="plate-v">Version {version}</p>
+      <p className="plate-note">Mosaic is set like a woodblock print. The waves under every screen are carved in code from seigaiha, the old Japanese sea pattern. Titles are in Shippori Mincho by Fontdasu (SIL Open Font License) and everything else in Ranade by the Indian Type Foundry (ITF Free Font License).</p>
+      <p className="plate-note">Each project wears one of these photographs. Each one is shared freely by the person who took it. Choose one to see it where it lives.</p>
+    </aside>
+    <section className="gallery" aria-label="Photographs">
+      {(Object.keys(LIGHTS) as LightId[]).map((id) => { const l = LIGHTS[id]; return <button key={id} className="hung" onClick={() => openUrl(l.page)} aria-label={`${l.name}, by ${l.by}. Opens on Wikimedia Commons`}>
+        <span className="hung-frame"><img src={`/wall/${id}-thumb.webp`} alt="" loading="lazy" /></span>
+        <span className="credit"><b>{l.name}</b><span>{l.by}</span><small>{l.license}, Wikimedia Commons</small></span>
+      </button>; })}
+    </section>
+  </div></div>;
 }

@@ -112,6 +112,8 @@ export default function TerminalPanel({ panel, panelIndex, tabMeta, onReorderSta
 
   return (
     <div className="terminal-panel">
+      {/* The close button sits outside the scrolling strip, so it always draws and never scrolls away. */}
+      <div className="tab-head">
       <div className="tab-bar">
         <button
           className="panel-drag-grip"
@@ -169,6 +171,7 @@ export default function TerminalPanel({ panel, panelIndex, tabMeta, onReorderSta
             </span>
           )}
         </button>
+      </div>
         <button
           className="tab-bar-close-btn"
           onClick={onClosePanel}

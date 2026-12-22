@@ -3,7 +3,7 @@ import { Tab, Workspace } from "../types";
 import { agentBadge, STATUS_COLORS, STATUS_LABELS, TabMeta } from "../lib/agents";
 import { adoptTerminal, releaseTerminal } from "./Terminal";
 import { elapsed, PANE_STATUS_LABEL, sinceFor } from "./TerminalPanel";
-import { GLASS_COLORS } from "./Sidebar";
+import { hueOf } from "../one/colours";
 import Icon from "./Icon";
 import { useNarrow } from "../lib/useNarrow";
 import "./AllRunningView.css";
@@ -74,14 +74,14 @@ export default function AllRunningView({ workspaces, tabMeta, onOpenWorkspace, o
         {onToggleScreenshot && (
           <div className="grid-toolbar-actions all-running-actions">
             <button className="grid-tuck-btn" onClick={onToggleScreenshot} title="Tuck to corner (⌘⇧S)">
-              <Icon name="tuck" />tuck
+              <Icon name="tuck" />Tuck
             </button>
           </div>
         )}
       </div>
       {entries.length === 0 ? (
         <div className="all-running-empty">
-          Nothing is running yet. Start a server or an agent in any workspace and it shows up here.
+          Nothing is running yet. Start a server or an AI in any project's terminals and it shows up here.
         </div>
       ) : (
         <div className={`all-running-grid ${narrow ? "all-running-stack" : ""}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
@@ -91,12 +91,12 @@ export default function AllRunningView({ workspaces, tabMeta, onOpenWorkspace, o
               tab={tab}
               workspace={workspace}
               meta={tabMeta[tab.id]}
-              glass={GLASS_COLORS[workspaces.indexOf(workspace) % GLASS_COLORS.length]}
+              glass={hueOf(workspaces.indexOf(workspace))}
               onOpenWorkspace={() => onOpenWorkspace(workspace.id)}
             />
           ))}
           {/* a place left over in the last row stays open glass, softly lit */}
-          {entries.length % cols !== 0 && <div className="all-slot-open" data-glass-light="none 0.55 30" />}
+          {entries.length % cols !== 0 && <div className="all-slot-open" />}
         </div>
       )}
     </div>

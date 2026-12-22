@@ -1,3 +1,4 @@
+import { G } from "../one/bits";
 import Icon from "./Icon";
 import { useEffect, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
@@ -24,7 +25,7 @@ interface Props {
   onClosePanel: () => void;
 }
 
-const EXT_COLORS: Record<string, string> = {
+export const EXT_COLORS: Record<string, string> = {
   md: "#7aab9c", markdown: "#7aab9c",
   docx: "#2b579a", doc: "#2b579a",
   xlsx: "#217346", xls: "#217346", numbers: "#36b34a",
@@ -35,7 +36,7 @@ const EXT_COLORS: Record<string, string> = {
   zip: "#8a7a6a", gz: "#8a7a6a",
 };
 
-function faviconUrl(url: string) {
+export function faviconUrl(url: string) {
   try {
     const parsed = new URL(/^https?:\/\//i.test(url) ? url : `https://${url}`);
     if (!["https:", "http:"].includes(parsed.protocol)) return null;
@@ -46,9 +47,10 @@ function faviconUrl(url: string) {
 }
 
 function ExtBadge({ path }: { path: string }) {
-  const ext = path.split(".").pop()?.toLowerCase() ?? "";
+  const file = path.split("/").pop() ?? "", ext = file.includes(".") ? file.split(".").pop()!.toLowerCase() : "";
+  if (!ext) return <div className="ext-badge ext-folder"><G n="folder" s={20} /></div>;
   const label = ext.slice(0, 5).toUpperCase();
-  const bg = EXT_COLORS[ext] ?? "#4a3523";
+  const bg = EXT_COLORS[ext] ?? "#2e323a";
   return (
     <div className="ext-badge" style={{ background: bg }}>
       {label}

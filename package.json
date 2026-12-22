@@ -1,11 +1,12 @@
 {
   "name": "mosaic",
   "private": true,
-  "version": "0.2.2",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "fieldnotes:sync": "node scripts/sync-fieldnotes.mjs",
     "dev": "vite",
+    "test": "node --test src/**/*.test.ts",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "node scripts/tauri.mjs",

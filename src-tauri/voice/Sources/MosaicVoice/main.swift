@@ -26,7 +26,9 @@ final class Voice {
             Events.log("key: \(action)")
             switch action {
             case .startHold: self.startDictation()
-            case .becomeHandsFree: self.bubble.set(.handsFree)
+            case .becomeHandsFree:
+                // Only show the hands-free bubble if the mic really opened.
+                if self.mic.running { self.bubble.set(.handsFree) } else { self.fn.reset() }
             case .finish: self.finishDictation()
             case .cancel: self.cancelDictation()
             }
@@ -58,7 +60,11 @@ final class Voice {
     // MARK: dictation
 
     private func startDictation() {
-        guard !busy, meeting == nil else { return }
+        guard !busy, meeting == nil else {
+            // Say why, so a stuck state shows up in voice.log instead of looking like a dead key.
+            Events.log("dictation refused · still writing the last one=\(busy) meeting notes running=\(meeting != nil)")
+            return
+        }
         bubble.set(.listening)
         Events.log("dictation start · mic permission=\(AVCaptureDevice.authorizationStatus(for: .audio).rawValue) (3=allowed)")
         mic.onLevel = { [weak self] l in
@@ -135,6 +141,7 @@ final class Voice {
 
     func startMeeting(_ app: String) {
         guard meeting == nil else { return }
+        Events.log("meeting notes start · \(app)")
         if mic.running { cancelDictation(); fn.reset() }
         let rec = MeetingRecorder(app: app)
         rec.onLevel = { [weak self] l in DispatchQueue.main.async { self?.bubble.model.push(level: l) } }
@@ -156,6 +163,7 @@ final class Voice {
 
     func stopMeeting() {
         guard let rec = meeting else { return }
+        Events.log("meeting notes stop · \(rec.app)")
         meeting = nil
         watcher.clearRecording()
         bubble.set(.ready)

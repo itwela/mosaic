@@ -1,79 +1,29 @@
-// App themes. "mosaic" (stained glass) is the default; each other theme is a
-// stylesheet scoped under :root[data-theme="<id>"]. The Fieldnotes iframes
-// mirror the attribute from their parent, so one switch restyles everything.
-import { useEffect, useState } from "react";
+// Day and Night, or whichever the computer is using. The wall behind the
+// window follows who you are with, unless you pick a picture for it.
+// The Fieldnotes iframes mirror data-theme from their parent.
+import { useSyncExternalStore } from "react";
+import { LIGHTS, type LightId } from "../one/lights";
 
-export type ThemeId = "mosaic" | "aero";
+export type ThemeId = "day" | "night";
+export type ThemeChoice = ThemeId | "auto";
+export const THEMES: { id: ThemeChoice; name: string }[] = [{ id: "day", name: "Day" }, { id: "night", name: "Night" }, { id: "auto", name: "Match my Mac" }];
 
-export const THEMES: { id: ThemeId; name: string; desc: string }[] = [
-  { id: "mosaic", name: "Mosaic", desc: "Stained glass in dark lead" },
-  { id: "aero", name: "Frutiger Aero", desc: "Sky, glossy glass and fresh green" },
-];
+export type WallPicture = "live" | LightId;
+export const WALLS: { id: WallPicture; name: string }[] = [{ id: "live", name: "Whoever I'm with" }, ...(Object.keys(LIGHTS) as LightId[]).map((id) => ({ id, name: LIGHTS[id].name }))];
 
-// Frutiger Aero wallpapers in /textures/aero/, generated with GPT Image 2
-// (via Zen Studio) in the style of mid-2000s Asadal stock wallpapers.
-export type AeroWallpaper = "skyline" | "tree" | "park" | "dandelion";
+// The print look starts at night: a choice saved under the old look does not carry over.
+const KEY = "mosaic-print-look", WALL = "mosaic-wall";
+const dark = matchMedia("(prefers-color-scheme: dark)"), subs = new Set<() => void>();
+const read = <T extends string>(key: string, ok: { id: T }[], otherwise: T): T => { try { const v = localStorage.getItem(key); if (ok.some((x) => x.id === v)) return v as T; } catch { /* private window */ } return otherwise; };
+let choice: ThemeChoice = read(KEY, THEMES, "night"), wall: WallPicture = read(WALL, WALLS, "live");
+const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
+const sub = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
-export const AERO_WALLPAPERS: { id: AeroWallpaper; name: string }[] = [
-  { id: "skyline", name: "Skyline" },
-  { id: "tree", name: "Lone tree" },
-  { id: "park", name: "Park" },
-  { id: "dandelion", name: "Dandelion" },
-];
-
-const KEY = "mosaic-theme";
-const WALLPAPER_KEY = "mosaic-aero-wallpaper";
-const listeners = new Set<(t: ThemeId) => void>();
-
-export function getTheme(): ThemeId {
-  try {
-    const saved = localStorage.getItem(KEY);
-    if (THEMES.some((t) => t.id === saved)) return saved as ThemeId;
-  } catch {}
-  return "mosaic";
-}
-
-export function getWallpaper(): AeroWallpaper {
-  try {
-    const saved = localStorage.getItem(WALLPAPER_KEY);
-    if (AERO_WALLPAPERS.some((w) => w.id === saved)) return saved as AeroWallpaper;
-  } catch {}
-  return "skyline";
-}
-
-export function applyTheme(theme: ThemeId = getTheme()) {
-  document.documentElement.dataset.theme = theme;
-  document.documentElement.dataset.wallpaper = getWallpaper();
-}
-
-export function setWallpaper(wallpaper: AeroWallpaper) {
-  try { localStorage.setItem(WALLPAPER_KEY, wallpaper); } catch {}
-  document.documentElement.dataset.wallpaper = wallpaper;
-  wallpaperListeners.forEach((fn) => fn(wallpaper));
-}
-
-const wallpaperListeners = new Set<(w: AeroWallpaper) => void>();
-
-export function useWallpaper(): AeroWallpaper {
-  const [wallpaper, set] = useState(getWallpaper);
-  useEffect(() => {
-    wallpaperListeners.add(set);
-    return () => { wallpaperListeners.delete(set); };
-  }, []);
-  return wallpaper;
-}
-
-export function setTheme(theme: ThemeId) {
-  try { localStorage.setItem(KEY, theme); } catch {}
-  applyTheme(theme);
-  listeners.forEach((fn) => fn(theme));
-}
-
-export function useTheme(): ThemeId {
-  const [theme, set] = useState(getTheme);
-  useEffect(() => {
-    listeners.add(set);
-    return () => { listeners.delete(set); };
-  }, []);
-  return theme;
-}
+export const getTheme = (): ThemeId => (choice === "auto" ? (dark.matches ? "night" : "day") : choice);
+export function applyTheme() { document.documentElement.dataset.theme = getTheme(); subs.forEach((f) => f()); }
+export function setTheme(t: ThemeChoice) { choice = t; save(KEY, t); applyTheme(); }
+export function setWall(w: WallPicture) { wall = w; save(WALL, w); subs.forEach((f) => f()); }
+export const useTheme = () => useSyncExternalStore(sub, getTheme);
+export const useChoice = () => useSyncExternalStore(sub, () => choice);
+export const useWall = () => useSyncExternalStore(sub, () => wall);
+dark.addEventListener("change", applyTheme);

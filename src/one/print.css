@@ -1,0 +1,138 @@
+/* ═══════════════════════════════════════════════════════════════
+   The Print Pulled. Mosaic as a woodblock print: the side is the inked
+   keyblock, the work lies on the sheet, and under the sheet the carved sea
+   (PrintGround) moves and takes the pressure of the pointer. Hokusai's
+   Prussian blue is the one colour you press; vermilion is the seal, and it
+   only ever means "this needs you". Night is the default.
+   Words: Shippori Mincho for titles, Ranade for everything you read and press.
+   This file loads last and only re-tokens: the layout stays the app's own.
+   ═══════════════════════════════════════════════════════════════ */
+
+@font-face { font-family: "Ranade"; src: url("/fonts/Ranade-Regular.woff2") format("woff2"); font-weight: 400; font-display: block; }
+@font-face { font-family: "Ranade"; src: url("/fonts/Ranade-Medium.woff2") format("woff2"); font-weight: 500 600; font-display: block; }
+@font-face { font-family: "Ranade"; src: url("/fonts/Ranade-Bold.woff2") format("woff2"); font-weight: 650 800; font-display: block; }
+@font-face { font-family: "Shippori Mincho B1"; src: url("/fonts/ShipporiMincho-Medium.woff2") format("woff2"); font-weight: 400 550; font-display: block; }
+@font-face { font-family: "Shippori Mincho B1"; src: url("/fonts/ShipporiMinchoB1-Bold.woff2") format("woff2"); font-weight: 600 800; font-display: block; }
+
+/* ── day: cool washi ──────────────────────────────────────────── */
+:root {
+  --font-display: "Shippori Mincho B1", "Hiragino Mincho ProN", Georgia, serif; --font-body: "Ranade", "Helvetica Neue", sans-serif;
+  --frost: none !important; --frost-dark: transparent !important;
+  --ink: #10151c; --ink-2: #353f4c; --ink-3: #4f5966;
+  --pane: rgba(247, 249, 250, 0.84); --pane-solid: #f9fafb; --pane-hover: rgba(255, 255, 255, 0.94);
+  --raise: rgba(20, 30, 48, 0.055); --raise-2: rgba(20, 30, 48, 0.1); --well: rgba(20, 30, 48, 0.045);
+  --line: rgba(20, 30, 48, 0.12); --line-2: rgba(20, 30, 48, 0.24);
+  --edge: inset 0 0 0 1px rgba(20, 30, 48, 0.1), 0 0.4rem 1.2rem -0.8rem rgba(10, 16, 28, 0.25);
+  --float: inset 0 0 0 1px rgba(20, 30, 48, 0.12), 0 1.4rem 3.6rem -1rem rgba(10, 16, 28, 0.38);
+  --main: #23487f; --main-ink: #fff; --main-hover: #1c3b69;
+  --shu: #c23b27; --shu-ink: #a8321f;
+  --needs: #a8321f; --needs-deep: #c23b27; --busy: #8a4b00; --good: #1f6b3e; --link: #23487f; --focus: #2d5fb0;
+  --code: #15191f; --code-ink: #e9edf2;
+  --block: #1b1f25; --block-2: #252a32;
+  --round: 0.9rem; --round-s: 0.6rem; --slab-r: 0.9rem;
+}
+
+/* ── night: the sheet in lamplight, sumi on indigo ─────────────── */
+:root[data-theme="night"] {
+  --ink: #eef1f5; --ink-2: #b9c2ce; --ink-3: #939dab;
+  --pane: rgba(17, 21, 28, 0.82); --pane-solid: #151a22; --pane-hover: rgba(27, 33, 43, 0.92);
+  --raise: rgba(226, 234, 248, 0.06); --raise-2: rgba(226, 234, 248, 0.11); --well: rgba(226, 234, 248, 0.045);
+  --line: rgba(226, 234, 248, 0.1); --line-2: rgba(226, 234, 248, 0.22);
+  --edge: inset 0 0 0 1px rgba(226, 234, 248, 0.09), 0 1rem 2.4rem -1.2rem rgba(0, 0, 0, 0.7);
+  --float: inset 0 0 0 1px rgba(226, 234, 248, 0.12), 0 1.6rem 4rem -1rem rgba(0, 0, 0, 0.75);
+  --main: #2f5fa6; --main-ink: #fff; --main-hover: #3a6cb6;
+  --shu: #d2432c; --shu-ink: #ff9a85;
+  --needs: #ff9a85; --needs-deep: #d2432c; --busy: #f2b45a; --good: #5ccf95; --link: #94b6ee; --focus: #8fb4ff;
+  --code: #080a0d; --block: #0a0c10; --block-2: #151920;
+}
+
+/* the AI's own colour no longer paints the app: the press is always Prussian */
+.one :is(.btn-main, .btn-send), .one .rail-new, .switch-pill, .nav-pill, .tick[data-on], .note, .one .thumb-x { background: var(--main) !important; color: var(--main-ink) !important; }
+.one :is(.btn-main, .btn-send):hover:not(:disabled), .one .rail-new:hover { background: var(--main-hover) !important; }
+.one .rail-new { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0.35rem 0.9rem -0.45rem rgba(10, 20, 40, 0.7) !important; border-radius: var(--round-s); }
+
+/* ── the window: the sheet lies on the carved sea ──────────────── */
+html, body, #root { background: #0b0e13; }
+:root:not([data-theme="night"]), :root:not([data-theme="night"]) :is(body, #root) { background: #eceff3; }
+:root .app::after { background: none !important; box-shadow: inset 0 0 0 1px var(--line), 0 1.5rem 4rem -1.5rem rgba(0, 0, 0, 0.5) !important; }
+
+/* ── the side is the keyblock: inked wood, light words ─────────── */
+.nav-rail {
+  --ink: #eef1f4; --ink-2: #c3cad3; --ink-3: #9aa4b0;
+  --raise: rgba(238, 241, 244, 0.07); --raise-2: rgba(238, 241, 244, 0.13); --line: rgba(238, 241, 244, 0.1); --line-2: rgba(238, 241, 244, 0.22);
+  --needs: #ff9a85; --focus: #8fb4ff;
+  color: var(--ink);
+  background: linear-gradient(rgba(14, 17, 22, 0.9), rgba(14, 17, 22, 0.9)), url("/print/block.webp") center / 46rem auto, var(--block);
+  border-radius: var(--slab-r) 0 0 var(--slab-r);
+  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.6), inset -2px 0 0 rgba(238, 241, 244, 0.05) !important;
+}
+:root:not([data-theme="night"]) .nav-rail { background: linear-gradient(rgba(27, 31, 37, 0.9), rgba(27, 31, 37, 0.9)), url("/print/block.webp") center / 46rem auto, var(--block); }
+.one.nav-rail .nav-item[aria-current="page"] { background: rgba(238, 241, 244, 0.12); box-shadow: inset 2px 0 0 #8fb4ff; }
+.nav-rail h2 { font: 600 0.8125rem/1.2 var(--font-body) !important; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3) !important; }
+.rail-photo { border-radius: 0.3rem; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+.nav-rail .pop { --ink: #10151c; --ink-2: #353f4c; --ink-3: #4f5966; --raise: rgba(20, 30, 48, 0.055); --raise-2: rgba(20, 30, 48, 0.1); --line: rgba(20, 30, 48, 0.12); --needs: #a8321f; }
+:root[data-theme="night"] .nav-rail .pop { --ink: #eef1f5; --ink-2: #b9c2ce; --ink-3: #939dab; --raise: rgba(226, 234, 248, 0.06); --raise-2: rgba(226, 234, 248, 0.11); --line: rgba(226, 234, 248, 0.1); --needs: #ff9a85; }
+
+/* the seal: every "needs you" count is a small vermilion hanko */
+.nav-n[data-needs] { border-radius: 0.22rem; background: var(--shu) !important; color: #fff !important; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35); transform: rotate(-3deg); font-family: var(--font-body); }
+.nav-n:not([data-needs]) { border-radius: 0.22rem; }
+.chat-row[data-unread] .row-text b::before { border-radius: 50%; background: var(--main); }
+
+/* ── words: carved titles, plain reading ───────────────────────── */
+.one :is(.bar-title, .hero h1, .block > h2, .tile h2, .sheet-head h2, .pop-title, .page-empty h1, .page-empty h2, .nothing h2, .proj-go b, .proj-new, .nav-drops > b), .big { font-family: var(--font-display) !important; letter-spacing: -0.012em !important; font-weight: 600; }
+.one .hero h1 { font-size: clamp(2.6rem, 5.2cqi, 4.6rem) !important; line-height: 1.04 !important; }
+.one .bar-title { font-size: 2.6rem !important; } .one .chat .bar-title { font-size: 1.9rem !important; }
+.one .block > h2 { font-size: 1.45rem !important; }
+.block > h2 .roll { font-family: var(--font-body); font-size: 2.2rem !important; letter-spacing: -0.02em; }
+
+/* ── surfaces: flat paper, one hairline, no glow ───────────────── */
+:root .stage .composer { background: var(--pane) !important; box-shadow: inset 0 0 0 1px var(--line-2) !important; border-radius: var(--round); }
+:root .stage .composer:focus-within { box-shadow: inset 0 0 0 1.5px var(--ink), 0 0.6rem 1.6rem -1rem rgba(0, 0, 0, 0.5) !important; }
+:root .stage :is(.proj-side, .hero-mode, .switch) { background: var(--pane) !important; box-shadow: inset 0 0 0 1px var(--line) !important; }
+:root .stage :is(.block, .tile, .chat-side) { background: none !important; }
+/* Home stays one surface: sections sit on the print, divided by a line, never boxed (Itwela, Dec 21) */
+:root .stage .home .board-stack { gap: 0 2.4rem !important; }
+.one .btn, .one .btn-round, .one .row, .one .chat-row, .one.nav-rail .nav-item, .one .rail-proj, .one .rail-dial { border-radius: var(--round-s); }
+.one .btn:not(.btn-main):not(.btn-send):not(.btn-quiet) { box-shadow: inset 0 0 0 1px var(--line); }
+.pop, .sheet, .finder { border-radius: var(--round) !important; }
+.sheet-back { background: rgba(6, 8, 11, 0.62); }
+
+/* the needs-you list leads with the seal: the first item is the one to act on */
+.one .tile-needs .chat-row:first-of-type, .one .tile-needs .row:first-of-type { box-shadow: inset 3px 0 0 var(--shu); }
+
+/* terminals stay black screens; the one that waits for you gets the vermilion frame */
+.one .terminal-panel, .terminal-panel { background: var(--code) !important; }
+.panel-container[data-pane-status="attention"] .terminal-panel { box-shadow: 0 0 0 3px var(--shu), 0 0 2rem -0.4rem color-mix(in srgb, var(--shu) 60%, transparent) !important; outline: none !important; }
+
+/* glass that used to tint with the wall photo is plain paper now */
+:is(.wordmark b, .meter, .cover-pic, .screen, .shelf, .staff-card, .hire-slot, .keycap, .macro, .manual-page, .colophon, .plate, .grid-deck, .chat-log, .say-bar, .ask-dock, .credit) { background-image: linear-gradient(var(--pane-now, var(--pane)), var(--pane-now, var(--pane))) !important; }
+
+/* what each AI has left: the long labels wrap under the dial instead of running together */
+.rail-dial small { white-space: normal !important; text-align: center; line-height: 1.1 !important; overflow-wrap: anywhere; }
+.rail-dials { align-items: start; }
+
+/* the mark: four blocks, one of them printed in vermilion */
+.mosaic-mark .lit { fill: var(--shu) !important; }
+
+/* a teammate's portrait is a small print: flat registered blocks, no glaze */
+.portrait { border-radius: 0.4rem !important; }
+.portrait > i { border-radius: 0.12rem !important; background-image: none !important; box-shadow: none !important; }
+.portrait-face > *, .portrait-face b { border-radius: 0.35rem !important; }
+
+/* the loading sign: small blocks turning over, printed in the one blue */
+.tiles i { background: var(--main) !important; border-radius: 0.1rem !important; }
+
+/* AI marks: each company's real logo in its own colours, on a tile like its app icon */
+.ai-mark { background: var(--tile, #fff) !important; box-shadow: inset 0 0 0 1px rgba(20, 30, 48, 0.14); }
+:root[data-theme="night"] .ai-mark, .nav-rail .ai-mark { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.ai-mark > img { width: 64%; height: 64%; object-fit: contain; pointer-events: none; }
+.ai-mark[data-ai="open"] > img { width: 72%; height: 72%; }
+/* usage dials: colour logos as they are, black-and-white logos in the text colour */
+.dial > i:not([data-mono]) { background: var(--logo) center / contain no-repeat !important; -webkit-mask: none !important; mask: none !important; }
+.dial > i[data-mono] { background: var(--ring) !important; }
+:is(.rail-dial, .meter)[data-off] .dial > i:not([data-mono]) { filter: grayscale(1); opacity: 0.5; }
+:is(.rail-dial, .meter)[data-off] .dial > i[data-mono] { background: var(--ink-3) !important; }
+/* OpenAI and xAI logos are white files for dark grounds: on a light ground by day they print black */
+:root:not([data-theme="night"]) .stage img:is([src$="/openai.svg"], [src$="/grok.svg"], [src$="/cursor.svg"]):not(.tab-agent-logo, .usage-logo) { filter: brightness(0); }
+
+@media (prefers-reduced-motion: reduce) { .print-ground { transition: none; } }

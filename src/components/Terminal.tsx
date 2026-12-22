@@ -47,8 +47,14 @@ interface LiveTerminal {
   observe: (host: HTMLElement) => void;
   unobserve: (host: HTMLElement) => void;
   refit: () => void;
+  tail: (n: number) => string[];
 }
 const live = new Map<string, LiveTerminal>();
+
+// The last few lines a terminal shows, for the small screens on a project's cover.
+export function terminalTail(id: string, n = 6): string[] | null {
+  return live.get(id)?.tail(n) ?? null;
+}
 
 export function adoptTerminal(id: string, host: HTMLElement): boolean {
   const t = live.get(id);
@@ -75,53 +81,13 @@ export function releaseTerminal(id: string, host: HTMLElement) {
 
 // xterm paints its own opaque background, so each app theme gets a palette
 // whose background matches that theme's .terminal-panel exactly.
-const TERMINAL_THEMES: Record<ThemeId, ITheme> = {
-  mosaic: {
-    background: "#090706",
-    foreground: "#F4EEE4",
-    cursor: "#F4EEE4",
-    cursorAccent: "#090706",
-    selectionBackground: "#F4EEE433",
-    black: "#16110E",
-    brightBlack: "#5E564C",
-    red: "#F0564E",
-    brightRed: "#F4606A",
-    green: "#7FD6A0",
-    brightGreen: "#9BE3B6",
-    yellow: "#F5B041",
-    brightYellow: "#FFCB62",
-    blue: "#8FB8FF",
-    brightBlue: "#A9C8FF",
-    magenta: "#EA7AD6",
-    brightMagenta: "#F09AE0",
-    cyan: "#58CDB4",
-    brightCyan: "#7CE2C4",
-    white: "#C4BAAB",
-    brightWhite: "#F4EEE4",
-  },
-  aero: {
-    background: "#0b2c4d",
-    foreground: "#eaf6ff",
-    cursor: "#7fe0ff",
-    selectionBackground: "#7fd4ff55",
-    black: "#082240",
-    brightBlack: "#4f7aa3",
-    red: "#ff7a8a",
-    brightRed: "#ff9aa6",
-    green: "#8fe86a",
-    brightGreen: "#b4f58f",
-    yellow: "#ffe07a",
-    brightYellow: "#fff0a8",
-    blue: "#6cc4ff",
-    brightBlue: "#a2dcff",
-    magenta: "#d59cff",
-    brightMagenta: "#e6bfff",
-    cyan: "#5ff0e0",
-    brightCyan: "#9cfff3",
-    white: "#eaf6ff",
-    brightWhite: "#ffffff",
-  },
+// Terminals stay dark by day and by night: the tools inside them are drawn for it.
+const ANSI: ITheme = {
+  foreground: "#e9edf2", cursor: "#ffffff", selectionBackground: "#8fb4ff44",
+  black: "#1c1f25", brightBlack: "#6b7380", red: "#ff6b6b", brightRed: "#ff8f8f", green: "#5fd38d", brightGreen: "#8be3ac", yellow: "#ffbe55", brightYellow: "#ffd488",
+  blue: "#7aa8ff", brightBlue: "#a5c5ff", magenta: "#d58bff", brightMagenta: "#e5b3ff", cyan: "#56d4d0", brightCyan: "#8be6e2", white: "#c8ced7", brightWhite: "#ffffff",
 };
+const TERMINAL_THEMES: Record<ThemeId, ITheme> = { day: { ...ANSI, background: "#0d0f12", cursorAccent: "#0d0f12" }, night: { ...ANSI, background: "#0a0b0d", cursorAccent: "#0a0b0d" } };
 
 const Terminal = forwardRef<TerminalHandle, Props>(function Terminal({ id, active, cwd }, ref) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -313,6 +279,12 @@ const Terminal = forwardRef<TerminalHandle, Props>(function Terminal({ id, activ
         observe: (host) => ro.observe(host),
         unobserve: (host) => ro.unobserve(host),
         refit,
+        tail: (n) => {
+          const b = term.buffer.active, out: string[] = [];
+          for (let y = b.baseY + b.cursorY; y >= 0 && out.length < n; y--) { const t = b.getLine(y)?.translateToString(true) ?? ""; if (t.trim() || out.length) out.unshift(t); }
+          while (out.length && !out[0].trim()) out.shift();
+          return out;
+        },
       });
       window.dispatchEvent(new CustomEvent("mosaic-terminal-live", { detail: { id } }));
     }

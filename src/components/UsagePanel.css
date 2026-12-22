@@ -90,7 +90,7 @@
 .usage-bar {
   height: 9px;
   border-radius: 3px;
-  background: #0c0a08;
+  background: #0b0e13;
   border: 1px solid rgba(228, 232, 238, 0.12);
   overflow: hidden;
 }
@@ -102,9 +102,9 @@
     var(--usage-color);
   transition: width 0.4s ease;
 }
-.usage-cool { --usage-color: #2f6fd6; }
-.usage-warm { --usage-color: #e08a1e; }
-.usage-hot  { --usage-color: #d0304e; }
+.usage-cool { --usage-color: #2f5fa6; }
+.usage-warm { --usage-color: #c9922e; }
+.usage-hot  { --usage-color: #d2432c; }
 
 .usage-reset { font-size: 10.5px; color: var(--muted); }
 
@@ -113,7 +113,7 @@
   line-height: 1.45;
   color: var(--muted);
 }
-.usage-error { color: #e8796a; }
+.usage-error { color: var(--needs, #ff9a85); }
 
 .usage-glyph {
   display: inline-flex;
@@ -122,7 +122,7 @@
   font-size: 10px;
   font-weight: 800;
   color: #fff;
-  background: #4d6bfe;
+  background: #2f5fa6;
   border-radius: 4px;
 }
 
@@ -138,7 +138,7 @@
 .usage-key-row input {
   flex: 1;
   min-width: 0;
-  background: #0c0a08;
+  background: #0b0e13;
   border: 1px solid var(--stone);
   border-radius: 5px;
   color: var(--cream);
@@ -156,7 +156,7 @@
   padding: 4px 12px;
   cursor: pointer;
 }
-.usage-key-row button:hover { background: var(--accent); color: #0f0d0b; }
+.usage-key-row button:hover { background: var(--accent); color: #fff; }
 
 /* narrow panes: cards fill the width and tighten up */
 .usage-panel { container-type: inline-size; }
@@ -201,7 +201,7 @@
 }
 .usage-resets-on {
   opacity: 1;
-  color: #2fbf71;
+  color: var(--good, #5ccf95);
   font-weight: 600;
 }
 .usage-plan + .usage-resets { margin-left: 6px; }
@@ -231,7 +231,7 @@
   gap: 6px;
 }
 .usage-grants li { display: flex; flex-direction: column; gap: 1px; }
-.usage-grant-name { font-size: 12px; color: #2fbf71; font-weight: 600; }
+.usage-grant-name { font-size: 12px; color: var(--good, #5ccf95); font-weight: 600; }
 .usage-grant-meta { font-size: 11px; color: var(--cream-dim); }
 .usage-grant-off .usage-grant-name { color: var(--cream-dim); }
 
@@ -259,7 +259,7 @@
 .usage-bar-combo .usage-bar-week { top: 0; bottom: 0; background: var(--usage-week) !important; opacity: 0.85; }
 .usage-bar-combo .usage-bar-short { top: 0; height: 4px; background: var(--usage-short) !important; border-radius: 999px; box-shadow: 0 0 0 1px rgba(0,0,0,0.35); }
 
-.usage-panel { --usage-short: #f5a524; --usage-week: #5b7cff; }
+.usage-panel { --usage-short: #c9922e; --usage-week: #5b8bd6; }
 .usage-c-short { color: var(--usage-short); }
 .usage-c-week { color: var(--usage-week); }
 .usage-legend { display: inline-flex; gap: 10px; margin-left: 12px; font-size: 11px; color: var(--cream-dim); }
@@ -270,7 +270,7 @@
 
 button.usage-resets { background: none; font: inherit; font-size: 10.5px; cursor: pointer; }
 button.usage-resets:disabled { cursor: default; }
-button.usage-resets.usage-resets-on { color: #2fbf71; }
+button.usage-resets.usage-resets-on { color: var(--good, #5ccf95); }
 .usage-resets-open { background: rgba(47, 191, 113, 0.14) !important; }
 
 /* Usage is a dashboard, not a document. Resizing and rearranging must never

@@ -20,6 +20,8 @@
     "core:window:allow-set-position",
     "core:window:allow-set-fullscreen",
     "core:window:allow-unmaximize",
-    "core:window:allow-start-dragging"
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-badge-count",
+    "core:window:allow-request-user-attention"
   ]
 }

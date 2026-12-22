@@ -57,7 +57,9 @@ async function setZoom(level, persist = true) {
   } catch (err) {
     console.debug('Tauri webview setZoom error:', err);
   }
-  document.documentElement.style.zoom = webviewZoomed ? '' : String(zoomLevel);
+  // The text is larger to begin with now, so each step up adds a little less.
+  // Someone who had zoomed in keeps the size they were reading at.
+  document.documentElement.style.zoom = webviewZoomed ? '' : String(zoomLevel > 1 ? 1 + (zoomLevel - 1) * 0.6 : zoomLevel);
 
   if (persist && state) {
     state._settings = { ...(state._settings || {}), zoom: zoomLevel };

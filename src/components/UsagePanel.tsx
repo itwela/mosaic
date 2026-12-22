@@ -133,7 +133,7 @@ function claudeProvider(r?: Result, resetsResult?: Result): Provider {
 }
 
 function codexProvider(r?: Result): Provider {
-  const base = { key: "codex", name: "Codex", logo: "/agent-logos/openai.svg" };
+  const base = { key: "codex", name: "Codex", logo: "/agent-logos/openai-black.svg" };
   if (!r) return { ...base, meters: [] };
   if (!r.ok) return { ...base, meters: [], error: r.error };
   const d = r.data;
@@ -158,7 +158,7 @@ function codexProvider(r?: Result): Provider {
 }
 
 function cursorProvider(r?: Result): Provider {
-  const base = { key: "cursor", name: "Cursor", logo: "/agent-logos/cursor.svg" };
+  const base = { key: "cursor", name: "Cursor", logo: "/agent-logos/cursor-black.svg" };
   if (!r) return { ...base, meters: [] };
   if (!r.ok) return { ...base, meters: [], error: r.error };
   const d = r.data;

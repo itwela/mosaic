@@ -2,23 +2,29 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { enable, isEnabled } from "@tauri-apps/plugin-autostart";
-import GlassGround from "./GlassGround";
+import PrintGround from "../one/PrintGround";
+import { Mark } from "../one/bits";
+import { useTheme } from "../lib/theme";
+import Connections from "../one/Connections";
+import { G } from "../one/bits";
+import { isReady, ready } from "../one/store";
 import "./FirstRun.css";
 
 const steps = [
-  ["Desktop, Documents and Downloads", "Required", "Your projects and agents live in these folders. macOS shows a prompt for each folder that needs access.", "Allow all three", "amber"],
-  ["Full Disk Access", "Recommended", "Turn on the current mosaic.app in System Settings, then quit and reopen Mosaic if macOS asks. Access is checked when you return.", "Open System Settings", "ruby"],
-  ["Screenshot folder", "Required", "Mosaic watches one folder for new screenshots and shows them in the top bar.", "Choose folder", "cobalt"],
-  ["Launch at login", "Optional", "Open Mosaic when you log in, with your terminals where you left them.", "Turn on", "violet"],
-  ["Claude Code status hooks", "Recommended", "Lets Claude Code tell Mosaic when it is working, done or waiting on you. Adds hooks to ~/.claude/settings.json, backed up first.", "Install hooks", "ember"],
-  ["Codex notifications", "Recommended", "Lets Mosaic see when Codex needs your approval. Enables notifications in ~/.codex/config.toml, backed up first.", "Turn on", "teal"],
-  ["Microphone", "Voice", "Hold fn anywhere to talk and Mosaic types it for you. Audio is turned into text on this Mac and never saved.", "Allow", "rose"],
-  ["Voice key", "Voice", "Lets Mosaic hear the fn key in every app and paste your words where you are typing. Turn on mosaic-voice in Accessibility.", "Open System Settings", "amber"],
-  ["Meeting audio", "Voice", "When a call starts, Mosaic can take notes. This lets it hear the other people too, not just you.", "Allow", "sea"],
+  ["Your folders", "Needed, so your projects open here. macOS asks once each for Desktop, Documents and Downloads.", "Allow"],
+  ["Every other folder", "Fewer interruptions from macOS. Turn on Mosaic in the list that opens, then come back.", "Open the list"],
+  ["Screenshots", "Pick the folder your screenshots save to, and the newest is always ready to attach.", "Choose folder"],
+  ["Open when I log in", "Mosaic is ready when you sit down.", "Turn on"],
+  ["Claude's status", "Shows when Claude is working, finished or waiting for you in a terminal. Your Claude settings are backed up first.", "Turn on"],
+  ["GPT's questions", "Shows when GPT is waiting for a yes in a terminal. Your Codex settings are backed up first.", "Turn on"],
+  ["Microphone", "Hold the fn key and talk instead of typing. Your voice stays on this Mac and is never saved.", "Allow"],
+  ["Talk in any app", "Use the fn key everywhere, not only here. Turn on mosaic-voice in the list that opens.", "Open the list"],
+  ["Meeting notes", "Hears the other people on a call too, so the notes are complete.", "Allow"],
 ];
 const VOICE = [6, 7, 8] as const;
 const VOICE_KIND = ["microphone", "accessibility", "systemAudio"];
-export default function FirstRun({ onDone, embedded = false, rechecking = false }: { onDone: (skipped: boolean) => void; embedded?: boolean; rechecking?: boolean }) {
+export default function FirstRun({ onDone, rechecking = false }: { onDone: (skipped: boolean) => void; rechecking?: boolean }) {
+  const night = useTheme() === "night";
   const fixture = import.meta.env.DEV && (window as Window & { __MOSAIC_PREVIEW__?: boolean }).__MOSAIC_PREVIEW__ ? new URLSearchParams(location.search).get("setup") : null;
   const [done, setDone] = useState<boolean[]>([fixture === "done" || fixture === "progress", false, !!localStorage.getItem("mosaic-screenshot-folder"), false, false, false, false, false, false]);
   const [busy, setBusy] = useState(false);
@@ -29,7 +35,10 @@ export default function FirstRun({ onDone, embedded = false, rechecking = false 
   const [micWaiting, setMicWaiting] = useState(false);
   const [error, setError] = useState("");
   const count = done.filter(Boolean).length;
-  const requiredReady = done[0] && done[2];
+  const requiredReady = done[0];
+  // New here: connect an AI first, then sort out what macOS allows.
+  const [stage, setStage] = useState<"ais" | "allow">(rechecking || fixture ? "allow" : "ais");
+  const anyReady = ready.use()?.some((r) => isReady([r], r.id));
   function mark(i: number, yes = true) { setDone(v => v.map((x, n) => n === i ? yes : x)); }
   useEffect(() => {
     let active = true;
@@ -97,21 +106,20 @@ export default function FirstRun({ onDone, embedded = false, rechecking = false 
     } catch (e) { setError(String(e)); }
     finally { lock.current = false; setBusy(false); }
   }
-  return <div className={`first-run${embedded ? " first-run-embedded" : ""}`}>
-    {!embedded && <GlassGround />}
-    <section data-glass-light={`none ${.25 + count * .12} 180`} className="setup-sheet" aria-label="Set up Mosaic">
-      <div className="setup-brand"><img src="/textures/glass-art/icon.png" alt="" />mosaic</div>
-      <h1>{rechecking ? "Check file access" : "Set up Mosaic"}</h1>
-      {rechecking && <p className="setup-signing-note">macOS needs file access confirmed for this update. Your terminals will reopen afterward.</p>}
-      <p className="setup-intro">{count === steps.length ? "Everything is set. Open Mosaic when you are ready." : diskWaiting && !done[1] ? "Full Disk Access is open in System Settings. Turn on mosaic.app there and come back." : "Mosaic checks each step before marking it complete. macOS controls file permissions and may ask for each folder."}</p>
-      <div className="setup-progress" aria-label={`${count} of ${steps.length} complete`}><span>{count} of {steps.length}</span><div>{steps.map((s, i) => <i key={i} data-glass={s[4]} className={done[i] ? "lit" : ""} />)}</div></div>
-      <div className="setup-steps">{steps.map(([title, need, desc, action, glass], i) => <div key={title} className={`setup-step${done[i] ? " complete" : ""}${(i === 1 && diskWaiting || i === 6 && micWaiting || i === 7 && keyWaiting) && !done[i] ? " waiting" : ""}`}>
-        <span className="setup-chip" data-glass={glass}>{done[i] ? "✓" : ""}</span>
-        <div className="setup-copy"><div className="setup-step-title">{title}<small>{need}</small></div><p>{desc}</p></div>
-        <div className="setup-action">{done[i] ? <span className="setup-allowed">{["All three folders", "Access verified", "Folder chosen", "On", "Installed", "On", "On", "On", "On"][i]}<small>Allowed</small></span> : <button disabled={busy} onClick={() => void run(i)}><span className="setup-desktop-action">{busy ? "Working…" : (i === 1 && diskWaiting) || (i === 6 && micWaiting) || (i === 7 && keyWaiting) ? "Check again" : action}</span><span className="setup-compact-action">{busy ? "Wait…" : i === 1 && diskWaiting ? "Check" : "Allow"}</span></button>}</div>
-      </div>)}</div>
-      {error && <p className="setup-error" role="alert">{error}</p>}
-      <footer className="setup-footer">{count < steps.length && <button disabled={busy} onClick={() => onDone(true)}>Skip for now</button>}<span>You can change any of these later in Settings.</span><button className="setup-primary" disabled={busy} onClick={() => requiredReady ? onDone(false) : void run()}>{busy ? "Setting up…" : requiredReady ? "Open Mosaic" : count ? `Continue, ${steps.length - count} left` : "Grant everything"}</button></footer>
-    </section>
-  </div>;
+  if (stage === "ais") return <div className="first-run"><PrintGround night={night} /><section className="one setup-ais" aria-label="Connect your AIs">
+    <Mark s={52} /><h1>Welcome to Mosaic</h1><p>Every AI you use, in one place. Sign in to at least one to start. Use an account you already have.</p>
+    <Connections /><div className="sheet-do"><p>You can add the others later in Settings.</p><button className={anyReady ? "btn btn-main" : "btn btn-quiet"} onClick={() => setStage("allow")}>{anyReady ? "Next" : "Skip for now"}</button></div>
+  </section></div>;
+  const waits = (i: number) => (i === 1 && diskWaiting) || (i === 6 && micWaiting) || (i === 7 && keyWaiting);
+  return <div className="first-run"><PrintGround night={night} /><section className="one setup-ais setup-allow" aria-label="Set up Mosaic">
+    <Mark s={52} />
+    <h1>{rechecking ? "One quick check" : "What may Mosaic do?"}</h1>
+    <p>{rechecking ? "macOS needs you to confirm folder access again after this update. Your terminals reopen afterward." : "Only the first one is needed. Turn on the rest now or later in Settings."}</p>
+    <div className="conns setup-steps">{steps.map(([title, what, action], i) => <div key={title} className="conn setup-step" data-state={done[i] ? "ready" : undefined}>
+      <div className="row-text"><b>{title}</b><small>{what}</small></div>
+      {done[i] ? <span className="conn-ok"><G n="check" /><span>On</span></span> : <button className={i === 0 ? "btn btn-main" : "btn"} disabled={busy} onClick={() => void run(i)}>{waits(i) ? "Check again" : action}</button>}
+    </div>)}</div>
+    {error && <p className="setup-error" role="alert">{error}</p>}
+    <div className="sheet-do"><button className="btn btn-quiet" disabled={busy} onClick={() => requiredReady ? void run() : onDone(true)}>{requiredReady ? (count < steps.length ? "Turn on the rest" : "Check again") : "Skip for now"}</button><button className="btn btn-main" disabled={busy} onClick={() => requiredReady ? onDone(false) : void run(0)}>{busy ? "Waiting for macOS" : requiredReady ? "Open Mosaic" : "Allow my folders"}</button></div>
+  </section></div>;
 }

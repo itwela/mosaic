@@ -1,13 +1,18 @@
 # Mosaic app icon
 
-Generated with the built-in imagegen tool on 2026-10-26. The previous
-terracotta icon and `textures/glass.webp` were supplied as visual references.
-The source image is `mosaic-icon.png`; platform assets are generated with:
+The Print Pulled (Dec 22 2026). Four blocks registered on one print, laid on the
+same carved seigaiha sea that moves under every screen: Prussian blue, vermilion,
+washi white and pale indigo, on sumi-indigo. Generated with GPT image (Codex
+image_gen). The raw generation is `src-tauri/icons/mosaic-print-master.png`. It was
+fitted to the macOS icon grid (824px body on a 1024px canvas, 185px corner radius,
+soft shadow), which gives `mosaic-icon.png`. The platform assets are generated with:
 
 ```sh
-npx tauri icon public/mosaic-icon.png --ios-color '#0c0a08'
+npx tauri icon public/mosaic-icon.png --ios-color '#0b0e13'
 ```
 
 ## Generation prompt
 
-Use case: logo-brand. Create a replacement production macOS app icon for Mosaic. Image 1 is the old icon: preserve its strong geometric uppercase M silhouette and centered composition, but replace all stone material. Image 2 is the current app's stained glass theme and palette reference. Make an exquisite bold M assembled from a restrained number of large stained glass panes with thin near-black lead seams, luminous teal, deep cobalt, magenta and warm amber, softly uneven hand-made glass, subtle transmitted light and restrained realistic edge highlights. Place on a near-black smoked-glass rounded-square tile, calm dark background so M stays very readable at 32 pixels. Straight-on orthographic view, symmetric upright M, generous consistent padding, no lettering besides the M symbol, no scene or extra objects, no border outside tile, no watermark. Square 1024px app icon. Transparent exterior outside rounded-square tile.
+Production macOS app icon for an app called Mosaic as a Japanese woodblock print. A rounded-square tile of dark indigo-black (#0b0e13) printed ink with faint carved seigaiha wave scales across it. On it, centred, four square printed blocks in a 2x2 grid with narrow gaps, like four colour blocks registered for one print: Prussian blue #23487f, vermilion #c23b27, washi off-white cool grey #eef1f4, and pale Hokusai blue. Real woodblock texture: baren rubbing grain, soft uneven ink edges, paper fibre, very slight registration offset, small kento registration notch at the lower-left corner of the tile. Flat, straight-on, symmetric, generous padding, bold and readable at 32 pixels, no text, no letters, no watermark.
+
+The stained-glass icon this replaced is `src-tauri/icons/mosaic-glass-master.png`.

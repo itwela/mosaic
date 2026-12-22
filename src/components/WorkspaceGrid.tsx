@@ -24,9 +24,10 @@ interface Props {
   tabMeta: Record<string, TabMeta>;
   onUpdate: (ws: Workspace) => void;
   onToggleScreenshot: () => void;
+  side?: React.ReactNode;
 }
 
-export default function WorkspaceGrid({ active, workspace, tabMeta, onUpdate, onToggleScreenshot }: Props) {
+export default function WorkspaceGrid({ active, workspace, tabMeta, onUpdate, onToggleScreenshot, side }: Props) {
   const panels = workspace.panels;
   const gridRef = useRef<HTMLDivElement>(null);
   const [gridWidth, setGridWidth] = useState(window.innerWidth);
@@ -45,7 +46,7 @@ export default function WorkspaceGrid({ active, workspace, tabMeta, onUpdate, on
 
   function toggleFaded(e: React.MouseEvent, id: string) {
     const target = e.target as HTMLElement;
-    if (!target.closest(".tab-bar, .launcher-header")) return;
+    if (!target.closest(".tab-head, .launcher-header")) return;
     if (target.closest("button, input, select, .tab-item")) return;
     setFaded((cur) => {
       const next = new Set(cur);
@@ -137,6 +138,7 @@ export default function WorkspaceGrid({ active, workspace, tabMeta, onUpdate, on
   // Pointer-based drag with a floating ghost (HTML5 drag is unreliable in Tauri).
   useEffect(() => {
     if (dragSource === null) return;
+    document.documentElement.toggleAttribute("data-moving-panel", true); // shows the projects to drop on when the window is narrow
 
     function onMove(e: PointerEvent) {
       setDragPos({ x: e.clientX, y: e.clientY });
@@ -147,7 +149,7 @@ export default function WorkspaceGrid({ active, workspace, tabMeta, onUpdate, on
         dropWsRef.current?.classList.remove("workspace-panel-drop");
         wsTarget?.classList.add("workspace-panel-drop");
         dropWsRef.current = wsTarget;
-        setDropWsName(wsTarget ? wsTarget.querySelector(".workspace-name")?.textContent ?? "workspace" : null);
+        setDropWsName(wsTarget ? wsTarget.querySelector(".nav-name")?.textContent ?? "project" : null);
       }
       const container = el?.closest("[data-panel-index]") as HTMLElement | null;
       const idx = container ? Number(container.dataset.panelIndex) : null;
@@ -185,6 +187,7 @@ export default function WorkspaceGrid({ active, workspace, tabMeta, onUpdate, on
     window.addEventListener("pointercancel", onUp);
     document.addEventListener("selectstart", preventSelect);
     return () => {
+      document.documentElement.removeAttribute("data-moving-panel");
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
@@ -269,51 +272,49 @@ export default function WorkspaceGrid({ active, workspace, tabMeta, onUpdate, on
       window.addEventListener("pointerup", end); window.addEventListener("pointercancel", end);
     }}>
       <div className="grid-toolbar" data-tauri-drag-region>
-        <span className="grid-workspace-name" data-glass-light={active ? "none 0.45 150" : undefined}>{workspace.name}</span>
+        <span className="grid-workspace-name">{workspace.name}</span>
+        {side}
         <span className="grid-summary">
           <span>{panels.length === 0 ? "no panes yet" : `${panels.length} ${panels.length === 1 ? "pane" : "panes"}`}</span>
           {working > 0 && <span className="grid-summary-working">{working}<i> working</i></span>}
           {waiting > 0 && <span className="grid-summary-waiting">{waiting}<i> {waiting === 1 ? "needs you" : "need you"}</i></span>}
         </span>
-        <ScreenshotBar active={active} />
-        <div className="grid-toolbar-actions">
-          <button className="grid-clear-all" onClick={clearAll} title="Clear all terminals">
-            clear all
-          </button>
-          <button className="grid-add-panel" onClick={addPanel} title="Add terminal panel">
-            <Icon name="plus" /><span>terminal</span>
+        <div className="grid-deck">
+          <ScreenshotBar active={active} />
+          <span className="deck-rule" aria-hidden="true" />
+          <button className="grid-add-panel" onClick={addPanel} title="Add a terminal">
+            <Icon name="plus" /><span>Terminal</span>
           </button>
           <div className="grid-menu-wrap">
-            <button className={`grid-add-launcher ${menuOpen ? "grid-menu-open" : ""}`} onClick={() => setMenuOpen((o) => !o)} title="Add a window">
-              <Icon name="more" className="compact-only" /><Icon name="plus" /><span>window</span><Icon name="chev" />
+            <button className={`grid-add-launcher ${menuOpen ? "grid-menu-open" : ""}`} onClick={() => setMenuOpen((o) => !o)} title="Add something else, or tidy up" aria-label="More for this project" aria-expanded={menuOpen}>
+              <Icon name="chev" />
             </button>
             {menuOpen && (
               <div className="grid-menu">
+                <b className="grid-menu-head">Add</b>
                 <button onClick={() => { setMenuOpen(false); addPanel(); }}>Terminal</button>
                 <button onClick={() => { setMenuOpen(false); addLauncher(); }}>Launcher board</button>
                 <button onClick={() => { setMenuOpen(false); addUsage(); }}>AI usage</button>
                 <button onClick={() => { setMenuOpen(false); addFieldnotes(); }}>Field notes</button>
                 <button onClick={() => { setMenuOpen(false); addZen(); }}>Zen Studio</button>
                 {panels.length === 1 && <>
+                  <b className="grid-menu-head">Arrange</b>
                   <button onClick={() => { setMenuOpen(false); const r = contentFor(panels[0].id).getBoundingClientRect(); onUpdate({ ...workspace, soloLayout: { width: Math.min(900, r.width * .85), height: Math.min(650, r.height * .85), centered: true } }); }}>Center pane</button>
                   <button onClick={() => { setMenuOpen(false); onUpdate({ ...workspace, soloLayout: undefined }); }}>Fit pane to workspace</button>
                 </>}
-                <button className="compact-only" onClick={() => { setMenuOpen(false); clearAll(); }}>Clear all terminals</button>
-                <button className="compact-only" onClick={() => { setMenuOpen(false); onToggleScreenshot(); }}>Tuck to corner</button>
+                <b className="grid-menu-head">Tidy</b>
+                <button onClick={() => { setMenuOpen(false); clearAll(); }}>Clear all terminals</button>
+                <button onClick={() => { setMenuOpen(false); onToggleScreenshot(); }}>Tuck into the corner <kbd>⌘⇧S</kbd></button>
               </div>
             )}
           </div>
-          <button className="grid-tuck-btn" onClick={onToggleScreenshot} title="Tuck to corner (⌘⇧S)">
-            <Icon name="tuck" />tuck
-          </button>
         </div>
       </div>
 
       {panels.length === 0 ? (
-        <div className="grid-empty" data-glass-dim={active ? "0.66" : undefined}>
-          <img className="grid-empty-art" src="/textures/glass-art/empty.png" alt="" draggable={false} />
+        <div className="grid-empty">
           <h2 className="grid-empty-title">Nothing is set in this window yet</h2>
-          <p className="grid-empty-sub">Add a terminal or a board. Each one becomes a pane of glass you can resize and move.</p>
+          <p className="grid-empty-sub">Add a terminal or a board. You can resize and move each one.</p>
           <div className="grid-empty-tiles">
             {([
               ["Terminal", "box", "A real shell, with tabs", "opal", addPanel],
@@ -326,7 +327,7 @@ export default function WorkspaceGrid({ active, workspace, tabMeta, onUpdate, on
                 key={label}
                 className="grid-empty-tile"
                 data-glass={glass}
-                data-glass-light={active && i > 0 ? `${glass} 0.45 22` : undefined}
+               
                 autoFocus={i === 0}
                 onClick={add}
               >
