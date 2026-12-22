@@ -1,9 +1,10 @@
-// The print under everything: a woodblock night in the manner of Kawase Hasui,
-// a snowy waterfront with a few lit windows (and its overcast daytime edition).
-// Snow falls through it in three depths and drifts with the wind; it swirls
-// away from the pointer and a click sends a gust through it. The reflections
-// in the water shimmer, the lamps breathe a little, and the snow thickens while
-// an AI is working. On busy pages the print sinks back so the words stay clear.
+// The print under everything: a woodblock winter night in the manner of Hiroshi
+// Yoshida, a small island of old pines in a still mountain lake (and its
+// overcast daytime edition). Snow falls through it in three depths and drifts
+// with the wind; it swirls away from the pointer and a click sends a gust
+// through it. The reflection in the lake shimmers and ripples where the hand
+// passes, and the snow thickens while an AI is working. On busy pages the print
+// sinks back so the words stay clear.
 import { useEffect, useRef } from "react";
 
 const VERT = `#version 300 es
@@ -12,7 +13,7 @@ in vec2 p; void main(){ gl_Position=vec4(p,0.,1.); }`;
 const TRAIL = 24, DROPS = 4;
 const FRAG = `#version 300 es
 precision highp float;
-uniform vec2 uRes, uImg; uniform float uTime,uCell,uNight,uWork,uQuiet,uReady;
+uniform vec2 uRes, uImg; uniform float uLeft,uTime,uCell,uNight,uWork,uQuiet,uReady;
 uniform sampler2D uDark, uLight;
 uniform vec4 uTrail[${TRAIL}]; uniform vec4 uDrop[${DROPS}];
 out vec4 o;
@@ -52,17 +53,16 @@ void main(){
   for(int i=0;i<${DROPS};i++){ vec4 d=uDrop[i]; if(d.w<=0.) continue; float age=t-d.z; vec2 v=px-d.xy; float r=length(v)+1e-3;
     float x=r-age*uCell*9., w=uCell*(1.4+age*1.2), a=exp(-x*x/(w*w))*exp(-age*.8);
     push+=v/r*a*uCell*2.6; ripple+=v/r*sin(x/w*3.1)*a*uCell*.14; }
-  // the print covers the window, held at its bottom right where the houses are; the sky sits behind the words
-  float s=max(uRes.x/uImg.x,uRes.y/uImg.y); vec2 sz=uImg*s, off=uRes-sz;
+  // the print spans the work area beside the sidebar, centred on it, and sits low: the foot of the reflection
+  // runs off the bottom so the island stays below the words, and the sky carries on above the sheet
+  float span=uRes.x-uLeft, s=max(span/uImg.x,uRes.y*.85/uImg.y); vec2 sz=uImg*s;
+  vec2 off=vec2(uLeft+(span-sz.x)*.5,uRes.y-sz.y*.94);
   vec2 uv=(px-off)/sz;
-  // the water along the bottom: its reflections shimmer row by row, and ripple where the hand passes
-  float water=smoothstep(.885,.93,uv.y);
+  // the lake below the island: its reflection shimmers row by row, and ripple where the hand passes
+  float water=smoothstep(.835,.865,uv.y);
   uv.x+=(sin(uv.y*260.+t*1.3)*.0011+sin(uv.y*97.-t*.8)*.0008)*water;
   uv+=ripple/sz*water;
   vec3 night=at(uDark,uv), day=at(uLight,uv);
-  // the lamps breathe, slowly, never a flicker
-  float lamp=clamp((night.r-night.b)*3.-.25,0.,1.);
-  night*=1.+lamp*(sin(t*.7+uv.x*9.)*.05+sin(t*.43+uv.x*23.)*.035);
   vec3 col=mix(day,night,uNight);
   // busy pages: the print sinks into the paper so the words stay clear
   vec3 paper=mix(vec3(.925,.937,.953),vec3(.035,.047,.075),uNight);
@@ -108,9 +108,12 @@ function build(canvas: HTMLCanvasElement) {
   gl.uniform1i(u("uDark"), 0); gl.uniform1i(u("uLight"), 1);
   const scale = () => Math.min(devicePixelRatio || 1, 1.5);
   const size = () => { const d = scale(), w = Math.max(1, Math.round(canvas.clientWidth * d)), h = Math.max(1, Math.round(canvas.clientHeight * d)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } return d; };
+  // where the work area starts, so the print centres on it rather than on the whole window
+  let left = 0; const measure = () => { const st = document.querySelector(".stage"); left = st ? Math.max(0, st.getBoundingClientRect().left) : 0; };
   const draw = () => {
+    measure();
     const d = size(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.uniform2f(u("uRes"), canvas.width, canvas.height); gl.uniform2f(u("uImg"), img[0], img[1]); gl.uniform1f(u("uCell"), rem * 2.6 * d); gl.uniform1f(u("uTime"), clock);
+    gl.uniform2f(u("uRes"), canvas.width, canvas.height); gl.uniform2f(u("uImg"), img[0], img[1]); gl.uniform1f(u("uCell"), rem * 2.6 * d); gl.uniform1f(u("uTime"), clock); gl.uniform1f(u("uLeft"), left * d);
     gl.uniform1f(u("uNight"), dark); gl.uniform1f(u("uWork"), work); gl.uniform1f(u("uQuiet"), hush); gl.uniform1f(u("uReady"), ready);
     gl.uniform4fv(u("uTrail"), trail); gl.uniform4fv(u("uDrop"), drops);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
