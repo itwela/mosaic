@@ -10,7 +10,7 @@ import { habits, isReady, projects, ready, spot } from "./store";
 
 export interface WallView { colour: string; mark?: string; picture?: string; /* "hero": large, on the right. "middle": centred. Pictures fill the window. */ place?: "hero" | "middle"; /* how much to darken a picture, so words read on it */ dim?: number; /* where a picture's subject sits across it, 0 left to 1 right: a narrow window keeps it in view */ focus?: number }
 
-export function useWallView(workspaces: Workspace[]): { view: WallView; look: Look; working: boolean } {
+export function useWallView(workspaces: Workspace[]): { view: WallView; look: Look; working: boolean; quiet: boolean } {
   const here = spot.use(), chats = useChats(), list = ready.use(), h = habits.use();
   projects.use(); useLooks();
   const on = PROVIDERS.filter((p) => isReady(list, p.id)).map((p) => p.id);
@@ -24,5 +24,7 @@ export function useWallView(workspaces: Workspace[]): { view: WallView; look: Lo
     : here.at === "library" || here.at === "studio" ? "milkyway"
     : AI_LIGHT[who];
   const look = lookOf(light, project >= 0 ? HUE_LIGHT[hueOf(project)] : AI_LIGHT[who]);
-  return { view: { colour: look.sky, picture: look.full, focus: look.focus }, look, working };
+  // the print shows in full where there is room for it (Home, Studio) and sinks back on busy pages
+  const quiet = here.at !== "home" && here.at !== "studio";
+  return { view: { colour: look.sky, picture: look.full, focus: look.focus }, look, working, quiet };
 }

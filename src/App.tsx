@@ -447,7 +447,7 @@ export default function App() {
 
   return (
     <div className="app" data-view={view} data-tucked={tucked || undefined}>
-      <PrintGround working={wall.working} night={theme === "night"} />
+      <PrintGround working={wall.working} quiet={wall.quiet} night={theme === "night"} />
       {tucked && (() => {
         const metas = Object.values(tabMeta);
         const working = metas.filter((m) => m.status === "running").length;

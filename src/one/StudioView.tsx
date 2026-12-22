@@ -27,7 +27,7 @@ export default function StudioView({ visible }: { visible: boolean }) {
     {side === "canvas" ? <Canvas visible={visible} /> : <div className="page-scroll" ref={scroll}>
       <section className="studio-top">
         <div className="studio-make">
-          <h2 className="huge">What should it<br />look like?</h2>
+          <h2 className="huge">What should it <br />look like?</h2>
           <Switch label="Picture or video" value={kind} onChange={setKind} options={[{ id: "picture", name: "Picture", icon: "library" }, { id: "video", name: "Video", icon: "video" }]} />
           <Composer keep="studio" seed={seed.mode === "picture" || seed.mode === "video" ? seed : undefined} accept={isPicture} disabled={needsKey || needsGpt}
             placeholder={kind === "picture" ? "A red lighthouse at dusk, painted in gouache" : "Slow push in on the lighthouse as its lamp comes on"}

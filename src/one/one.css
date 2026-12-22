@@ -14,7 +14,7 @@ html { font-size: calc(var(--reading, 1) * clamp(15px, min(1.1111vw, 1.8vh), 24p
 @media (max-width: 619px) { html { font-size: calc(var(--reading, 1) * 16px); } }
 
 :root {
-  --font-display: "Shippori Mincho B1", Georgia, serif; --font-body: "Ranade", "Helvetica Neue", sans-serif; --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --font-display: "Zodiak", Georgia, serif; --font-body: "Ranade", "Helvetica Neue", sans-serif; --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   --who: #d83f1e; --who-deep: #d33c22; --who-night: #e36954; --on: #fff;
   --ink: #0d0f12; --ink-2: #363c46; --ink-3: #484e58;
   /* glass: a pane that lets the light through, a brighter one for menus, and tints for things set into it */
