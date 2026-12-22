@@ -129,7 +129,7 @@ function RailProjects({ workspaces, tabMeta, here, onOpen, sheet, onNew }: Props
 function RailLeft() {
   const l = left.use(), list = ready.use(), h = habits.use();
   useEffect(() => { void loadLeft(); const t = setInterval(() => void loadLeft(), 5 * 60000); return () => clearInterval(t); }, []);
-  return <section className="rail-left" aria-label="How much each AI has left"><h2>Left to use</h2><div className="rail-dials">{PROVIDERS.map((p) => {
+  return <section className="rail-left" aria-label="How much each AI has left"><div className="rail-left-head"><h2>Left to use</h2><span className="limit-key" aria-hidden="true"><i data-k="week" />Week<i data-k="hour" />5 hr</span></div><div className="rail-dials">{PROVIDERS.map((p) => {
     const x = l[p.id], on = isReady(list, p.id), cash = x?.note?.match(/^(\$[\d.]+)/)?.[1], ws = x?.windows ?? [];
     const five = ws.find((w) => w.name === "5-hour"), week = ws.filter((w) => w.name !== "5-hour").sort((a, b) => a.left - b.left)[0];
     const tight = [five, week].filter(Boolean).sort((a, b) => a!.left - b!.left)[0], low = !!tight && tight.left < 15;

@@ -87,10 +87,11 @@ export default function Home({ workspaces, tabMeta, onOpenProject }: { workspace
 // Pressing it picks who answers, and turns the wall to its photograph.
 export const until = (t?: number) => { if (!t || t <= Date.now()) return ""; const d = new Date(t); return t - Date.now() < 864e5 ? d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString(undefined, { weekday: "long" }); };
 export function Dial({ outer, inner, ai, low }: { outer?: number; inner?: number; ai: ProviderId; low?: boolean }) {
-  const ring = (r: number, v: number | undefined, k: string) => { const c = 2 * Math.PI * r; return <><circle className="dial-track" r={r} cx="24" cy="24" /><circle className={`dial-${k}`} r={r} cx="24" cy="24" style={{ strokeDasharray: c, strokeDashoffset: v === undefined ? c : c * (1 - v / 100) }} /></>; };
+  // the outer ring is the week (blue), the inner ring the next five hours (gold); a ring under 15% turns red
+  const ring = (r: number, v: number | undefined, k: string) => { const c = 2 * Math.PI * r; return <><circle className="dial-track" r={r} cx="24" cy="24" /><circle className={`dial-${k}`} data-low={(v !== undefined && v < 15) || undefined} r={r} cx="24" cy="24" style={{ strokeDasharray: c, strokeDashoffset: v === undefined ? c : c * (1 - v / 100) }} /></>; };
   const b = BRAND[ai], mono = !b.ring;
   // colour logos are shown as they are; the black-and-white ones take the text colour of wherever the dial sits
-  return <span className="dial" data-low={low || undefined} style={(b.ring ? { "--ring": b.ring } : { "--ring": "var(--ink)" }) as React.CSSProperties}><svg viewBox="0 0 48 48" aria-hidden="true">{ring(20.5, outer, "outer")}{ring(14, inner, "inner")}</svg><i data-mono={mono || undefined} style={{ "--logo": `url(${b.light})` } as React.CSSProperties} /></span>;
+  return <span className="dial" data-low={low || undefined} style={{ "--ring": "var(--ink)" } as React.CSSProperties}><svg viewBox="0 0 48 48" aria-hidden="true">{ring(20.5, outer, "outer")}{ring(14, inner, "inner")}</svg><i data-mono={mono || undefined} style={{ "--logo": `url(${b.light})` } as React.CSSProperties} /></span>;
 }
 function Who({ id, on, chosen, onPick }: { id: ProviderId; on: boolean; chosen: boolean; onPick: () => void }) {
   const l = left.use()[id], p = provider(id);

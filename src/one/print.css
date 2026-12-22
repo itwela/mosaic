@@ -4,19 +4,19 @@
    (PrintGround) moves and takes the pressure of the pointer. Hokusai's
    Prussian blue is the one colour you press; vermilion is the seal, and it
    only ever means "this needs you". Night is the default.
-   Words: Zodiak (heavy carved serif) for titles, Ranade for everything you read and press.
+   Words: Cabinet Grotesk (a heavy poster sans) for titles, Ranade for everything you read and press.
    This file loads last and only re-tokens: the layout stays the app's own.
    ═══════════════════════════════════════════════════════════════ */
 
 @font-face { font-family: "Ranade"; src: url("/fonts/Ranade-Regular.woff2") format("woff2"); font-weight: 400; font-display: block; }
 @font-face { font-family: "Ranade"; src: url("/fonts/Ranade-Medium.woff2") format("woff2"); font-weight: 500 600; font-display: block; }
 @font-face { font-family: "Ranade"; src: url("/fonts/Ranade-Bold.woff2") format("woff2"); font-weight: 650 800; font-display: block; }
-@font-face { font-family: "Zodiak"; src: url("/fonts/Zodiak-700.woff2") format("woff2"); font-weight: 400 700; font-display: block; }
-@font-face { font-family: "Zodiak"; src: url("/fonts/Zodiak-800.woff2") format("woff2"); font-weight: 750 900; font-display: block; }
+@font-face { font-family: "Cabinet Grotesk"; src: url("/fonts/CabinetGrotesk-700.woff2") format("woff2"); font-weight: 400 700; font-display: block; }
+@font-face { font-family: "Cabinet Grotesk"; src: url("/fonts/CabinetGrotesk-800.woff2") format("woff2"); font-weight: 750 900; font-display: block; }
 
 /* ── day: cool washi ──────────────────────────────────────────── */
 :root {
-  --font-display: "Zodiak", Georgia, serif; --font-body: "Ranade", "Helvetica Neue", sans-serif;
+  --font-display: "Cabinet Grotesk", "Helvetica Neue", sans-serif; --font-body: "Ranade", "Helvetica Neue", sans-serif;
   --frost: none !important; --frost-dark: transparent !important;
   --ink: #10151c; --ink-2: #353f4c; --ink-3: #4f5966;
   --pane: rgba(247, 249, 250, 0.84); --pane-solid: #f9fafb; --pane-hover: rgba(255, 255, 255, 0.94);
@@ -152,5 +152,19 @@ html, body, #root { background: #0b0e13; }
 :root[data-nav="top"] .home .board-stack { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
 :root[data-nav="top"] .home .board-stack > .tile { min-height: 0 !important; }
 :root[data-nav="top"] .home .board-stack > .tile .tile-rows { flex: 1 1 0 !important; min-height: 0 !important; overflow-y: auto; }
+
+/* usage limits: the week is always blue, the next five hours always gold, in every dial and bar */
+:root { --limit-week: #2f5fa6; --limit-hour: #b07a12; }
+:root[data-theme="night"], .nav-rail { --limit-week: #6f9be8; --limit-hour: #f0b34a; }
+.dial .dial-outer { stroke: var(--limit-week) !important; stroke-opacity: 1 !important; }
+.dial .dial-inner { stroke: var(--limit-hour) !important; stroke-opacity: 1 !important; }
+.dial :is(.dial-outer, .dial-inner)[data-low] { stroke: var(--needs) !important; }
+.dial .dial-track { stroke: color-mix(in srgb, var(--ink) 14%, transparent) !important; }
+.usage-panel { --usage-week: var(--limit-week) !important; --usage-short: var(--limit-hour) !important; }
+.rail-left-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; } .rail-left-head h2 { white-space: nowrap; }
+.limit-key { display: inline-flex; align-items: center; gap: 0.3rem; font: 600 0.8125rem/1 var(--font-body); color: var(--ink-2); white-space: nowrap; }
+.limit-key i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--limit-week); }
+.limit-key i[data-k="hour"] { margin-left: 0.35rem; background: var(--limit-hour); }
+@media (max-width: 1000px) { .limit-key { display: none; } }
 
 @media (prefers-reduced-motion: reduce) { .print-ground { transition: none; } }
