@@ -1,9 +1,9 @@
-// The print under everything: a woodblock sea at night (or by day), the great
-// waves sweeping in from the right under a vermilion sun. The sea swells slowly
-// in its carved lines while the sky stays still. Where the pointer passes it
-// pulls a ripple through the print, the way water answers a hand, and a click
-// drops a ring that spreads across it. The sea rises a little while an AI is
-// working. On busy pages it sinks back into the paper so the words stay clear.
+// The print under everything: a woodblock night in the manner of Kawase Hasui,
+// a snowy waterfront with a few lit windows (and its overcast daytime edition).
+// Snow falls through it in three depths and drifts with the wind; it swirls
+// away from the pointer and a click sends a gust through it. The reflections
+// in the water shimmer, the lamps breathe a little, and the snow thickens while
+// an AI is working. On busy pages the print sinks back so the words stay clear.
 import { useEffect, useRef } from "react";
 
 const VERT = `#version 300 es
@@ -24,38 +24,56 @@ vec3 at(sampler2D tex, vec2 uv){
   vec3 m=texture(tex,vec2(clamp(q.x,.001,.999),min(-uv.y,.999))).rgb, b=textureLod(tex,vec2(clamp(q.x,.001,.999),.03),6.).rgb;
   return mix(m,b,smoothstep(0.,.09,-uv.y));
 }
+// falling snow: three depths of flakes, each in its own grid, carried down and across by the wind
+float snow(vec2 px, vec2 push, float t, float dense){
+  float acc=0.;
+  for(int l=0;l<3;l++){
+    float fl=float(l), cell=uCell*(1.55-fl*.38), speed=cell*(.34+fl*.2)*(1.+.45*uWork);
+    vec2 q=px-push*(.55+fl*.25);
+    q.y-=t*speed; q.x-=t*speed*.22+sin(t*.23+fl*1.7)*cell*.35;
+    vec2 id=floor(q/cell), f=fract(q/cell)-.5;
+    float r=h1(id+fl*17.31);
+    if(r>dense) continue;
+    vec2 c=(vec2(h1(id*1.73+3.1+fl),h1(id*2.31+7.7+fl))-.5)*.72;
+    c.x+=sin(t*(.5+r*.7)+r*6.283)*.13;
+    float rad=.75+fl*.55+r*.5, d=length((f-c)*cell);
+    acc+=smoothstep(rad+.9,rad*.2,d)*(.38+fl*.22);
+  }
+  return acc;
+}
 void main(){
   vec2 px=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y);
-  // the hand in the water: where the pointer has been, a soft ripple that settles
-  vec2 disp=vec2(0.); float lift=0.;
-  for(int i=0;i<${TRAIL};i++){ vec4 t=uTrail[i]; if(t.z<=0.) continue; float age=uTime-t.w; vec2 d=px-t.xy; float r=length(d)+1e-3;
-    float a=t.z*exp(-age*1.3)*exp(-r*r/(uCell*uCell*5.));
-    disp+=d/r*sin(r/(uCell*.32)-age*7.)*a*uCell*.11; lift+=a; }
-  // dropped rings
-  for(int i=0;i<${DROPS};i++){ vec4 d=uDrop[i]; if(d.w<=0.) continue; float age=uTime-d.z; vec2 v=px-d.xy; float r=length(v)+1e-3;
-    float x=r-age*uCell*7., w=uCell*(.7+age*.5), a=exp(-x*x/(w*w))*exp(-age*.9);
-    disp+=v/r*sin(x/w*3.1)*a*uCell*.32; lift+=a*.8; }
-  // the print spans the window, held at the right; the great wave crests three quarters of the way down,
-  // so the sea has the bottom of the window to itself and the sky sits behind the words
-  float s=max(uRes.x*1.12/uImg.x,uRes.y*.5/uImg.y); vec2 sz=uImg*s;
-  vec2 off=vec2(uRes.x-sz.x,max(uRes.y*.76-.47*sz.y,uRes.y-sz.y));
-  vec2 uv=(px+disp-off)/sz;
-  // the sea swells: long slow movement low in the print, none in the sky
-  float sea=smoothstep(.36,.8,uv.y), t=uTime*(1.+.55*uWork), amp=1.+.9*uWork;
-  // whole masses of water move together, a few pixels at most, so the carved lines never wobble
-  vec2 w=vec2(sin(uv.y*6.5+t*.7+sin(uv.x*2.2+t*.3))*.0021+sin(uv.y*17.-t*.55+uv.x*3.)*.0005,
-              sin(uv.x*3.8+t*.55)*.0026+sin(uv.x*9.-t*.8+uv.y*4.)*.0008)*sea*amp;
-  uv+=w;
+  float t=uTime;
+  // the hand and the gusts: flakes are pushed away from where the pointer has been, and from each click
+  vec2 push=vec2(0.), ripple=vec2(0.);
+  for(int i=0;i<${TRAIL};i++){ vec4 p=uTrail[i]; if(p.z<=0.) continue; float age=t-p.w; vec2 d=px-p.xy; float r=length(d)+1e-3;
+    float a=p.z*exp(-age*1.1)*exp(-r*r/(uCell*uCell*6.));
+    push+=d/r*a*uCell*1.3; ripple+=d/r*sin(r/(uCell*.3)-age*6.)*a*uCell*.06; }
+  for(int i=0;i<${DROPS};i++){ vec4 d=uDrop[i]; if(d.w<=0.) continue; float age=t-d.z; vec2 v=px-d.xy; float r=length(v)+1e-3;
+    float x=r-age*uCell*9., w=uCell*(1.4+age*1.2), a=exp(-x*x/(w*w))*exp(-age*.8);
+    push+=v/r*a*uCell*2.6; ripple+=v/r*sin(x/w*3.1)*a*uCell*.14; }
+  // the print covers the window, held at its bottom right where the houses are; the sky sits behind the words
+  float s=max(uRes.x/uImg.x,uRes.y/uImg.y); vec2 sz=uImg*s, off=uRes-sz;
+  vec2 uv=(px-off)/sz;
+  // the water along the bottom: its reflections shimmer row by row, and ripple where the hand passes
+  float water=smoothstep(.885,.93,uv.y);
+  uv.x+=(sin(uv.y*260.+t*1.3)*.0011+sin(uv.y*97.-t*.8)*.0008)*water;
+  uv+=ripple/sz*water;
   vec3 night=at(uDark,uv), day=at(uLight,uv);
+  // the lamps breathe, slowly, never a flicker
+  float lamp=clamp((night.r-night.b)*3.-.25,0.,1.);
+  night*=1.+lamp*(sin(t*.7+uv.x*9.)*.05+sin(t*.43+uv.x*23.)*.035);
   vec3 col=mix(day,night,uNight);
-  // the rippled water catches a little light
-  col+=clamp(lift,0.,1.)*mix(vec3(.02,.03,.05),vec3(.03,.05,.09),uNight);
   // busy pages: the print sinks into the paper so the words stay clear
   vec3 paper=mix(vec3(.925,.937,.953),vec3(.035,.047,.075),uNight);
   float warm=clamp((col.r-max(col.g,col.b))*2.5,0.,1.);
-  col=mix(col,paper,uQuiet*mix(mix(.8,.76,uNight),.95,warm));
+  col=mix(col,paper,uQuiet*mix(mix(.8,.76,uNight),.9,warm));
   col=mix(paper,col,uReady);
-  col+=(h1(gl_FragCoord.xy+uTime)-.5)/255.;
+  // the snow, over everything, thinner on busy pages
+  float f=snow(px,push,t,mix(.34,.5,uWork))*mix(1.,.45,uQuiet)*uReady;
+  vec3 flake=mix(vec3(.86,.9,.95),vec3(.93,.95,.98),uNight);
+  col=mix(col,flake,clamp(f,0.,1.)*mix(.85,.8,uNight));
+  col+=(h1(gl_FragCoord.xy+t)-.5)/255.;
   o=vec4(col,1.);
 }`;
 
@@ -86,7 +104,7 @@ function build(canvas: HTMLCanvasElement) {
     im.onload = () => { if (dead) return; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); img = [im.naturalWidth, im.naturalHeight]; loaded++; busyUntil = performance.now() + 900; wake(); };
     im.src = src;
   };
-  texture(0, "/print/sea-night.webp"); texture(1, "/print/sea-day.webp");
+  texture(0, "/print/night.webp"); texture(1, "/print/day.webp");
   gl.uniform1i(u("uDark"), 0); gl.uniform1i(u("uLight"), 1);
   const scale = () => Math.min(devicePixelRatio || 1, 1.5);
   const size = () => { const d = scale(), w = Math.max(1, Math.round(canvas.clientWidth * d)), h = Math.max(1, Math.round(canvas.clientHeight * d)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } return d; };

@@ -11,7 +11,7 @@ export default function AboutView() {
       <p className="plate-by">Made by Caveman Creative</p>
       <p>Making tech make sense. Est. 2026, @cavemancreativehq</p>
       <p className="plate-v">Version {version}</p>
-      <p className="plate-note">Mosaic is set like a woodblock print. The sea under every screen is an original print of great waves under a vermilion sun, with a night and a day edition, set moving in code: it swells while your AIs work and answers your hand. Titles are in Cabinet Grotesk and everything else in Ranade, both by the Indian Type Foundry (ITF Free Font License).</p>
+      <p className="plate-note">Mosaic is set like a woodblock print. Under every screen is an original print of a snowy waterfront at night, after Kawase Hasui, with an overcast daytime edition. It is set moving in code: the snow falls and drifts, the water shimmers, the snow thickens while your AIs work, and it scatters from your hand. Titles are in Cabinet Grotesk and everything else in Ranade, both by the Indian Type Foundry (ITF Free Font License).</p>
       <p className="plate-note">Each project wears one of these photographs. Each one is shared freely by the person who took it. Choose one to see it where it lives.</p>
     </aside>
     <section className="gallery" aria-label="Photographs">

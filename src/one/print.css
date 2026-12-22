@@ -167,4 +167,7 @@ html, body, #root { background: #0b0e13; }
 .limit-key i[data-k="hour"] { margin-left: 0.35rem; background: var(--limit-hour); }
 @media (max-width: 1000px) { .limit-key { display: none; } }
 
+/* narrow windows: the sidebar folds away, so the work area keeps a strip clear of the window buttons */
+:root[data-nav="bar"] .stage { padding-top: 2.6rem !important; }
+
 @media (prefers-reduced-motion: reduce) { .print-ground { transition: none; } }
