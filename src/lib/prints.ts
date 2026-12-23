@@ -20,6 +20,7 @@ export interface Print {
   day: [RGB, RGB];
   water: number; // where the still water starts, as a share of the sheet's height
   density: number; // how much falls, 0 to 1
+  top: number; // where the art starts, as a share of the sheet's height from its top: the words stay above it
   sink?: number; // a tall print sits this much lower (a share of its height), so it stays below the words
 }
 
@@ -27,16 +28,16 @@ const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.s
 const pair = (a: string, b: string): [RGB, RGB] => [hex(a), hex(b)];
 
 export const PRINTS: Print[] = [
-  { id: "winter", name: "Winter", holiday: false, when: "December to February", fall: "snow", night: pair("#edf2fa", "#dfe7f2"), day: pair("#dbe5f2", "#ffffff"), water: 0.835, density: 0.34 },
-  { id: "spring", name: "Spring", holiday: false, when: "March to May", fall: "petal", night: pair("#fad0de", "#fff0f5"), day: pair("#ee9cb8", "#f7c6d6"), water: 0.875, density: 0.2 },
-  { id: "summer", name: "Summer", holiday: false, when: "June to August", fall: "firefly", night: pair("#d8f27a", "#ffe58a"), day: pair("#f4f7e4", "#fffbe6"), water: 0.87, density: 0.16 },
-  { id: "autumn", name: "Autumn", holiday: false, when: "September to November", fall: "leaf", night: pair("#d8452e", "#ec8a2f"), day: pair("#c8361f", "#e07b1c"), water: 0.875, density: 0.19 },
-  { id: "newyear", name: "New Year", holiday: true, when: "December 26 to January 1", fall: "spark", night: pair("#ffd77a", "#fff4d6"), day: pair("#d9a63a", "#f2c766"), water: 0.88, density: 0.2 },
-  { id: "valentine", name: "Valentine's Day", holiday: true, when: "February 8 to 14", fall: "petal", night: pair("#e2445e", "#f7a3b6"), day: pair("#c92c47", "#ec8199"), water: 0.865, density: 0.2 },
-  { id: "july4", name: "Fourth of July", holiday: true, when: "June 28 to July 4", fall: "spark", night: pair("#ff6b5a", "#cfe0ff"), day: pair("#d63a2b", "#5a7fd6"), water: 0.85, density: 0.2, sink: 0.06 },
-  { id: "halloween", name: "Halloween", holiday: true, when: "October 25 to 31", fall: "firefly", night: pair("#ff9a3c", "#ffc46b"), day: pair("#e0701a", "#f0a040"), water: 0.86, density: 0.14 },
-  { id: "thanksgiving", name: "Thanksgiving", holiday: true, when: "Thanksgiving week, Monday to Sunday", fall: "leaf", night: pair("#e0892e", "#c9542a"), day: pair("#d07a1c", "#b8441f"), water: 0.865, density: 0.19 },
-  { id: "christmas", name: "Christmas", holiday: true, when: "December 19 to 25", fall: "snow", night: pair("#f3f6fb", "#ffe2a8"), day: pair("#dbe5f2", "#ffffff"), water: 0.84, density: 0.38 },
+  { id: "winter", name: "Winter", holiday: false, when: "December to February", fall: "snow", night: pair("#edf2fa", "#dfe7f2"), day: pair("#dbe5f2", "#ffffff"), water: 0.835, top: 0.6, density: 0.34 },
+  { id: "spring", name: "Spring", holiday: false, when: "March to May", fall: "petal", night: pair("#fad0de", "#fff0f5"), day: pair("#ee9cb8", "#f7c6d6"), water: 0.875, top: 0.59, density: 0.2 },
+  { id: "summer", name: "Summer", holiday: false, when: "June to August", fall: "firefly", night: pair("#d8f27a", "#ffe58a"), day: pair("#f4f7e4", "#fffbe6"), water: 0.87, top: 0.61, density: 0.16 },
+  { id: "autumn", name: "Autumn", holiday: false, when: "September to November", fall: "leaf", night: pair("#d8452e", "#ec8a2f"), day: pair("#c8361f", "#e07b1c"), water: 0.875, top: 0.61, density: 0.19 },
+  { id: "newyear", name: "New Year", holiday: true, when: "December 26 to January 1", fall: "spark", night: pair("#ffd77a", "#fff4d6"), day: pair("#d9a63a", "#f2c766"), water: 0.833, top: 0.41, density: 0.2, sink: 0.05 },
+  { id: "valentine", name: "Valentine's Day", holiday: true, when: "February 8 to 14", fall: "petal", night: pair("#e2445e", "#f7a3b6"), day: pair("#c92c47", "#ec8199"), water: 0.847, top: 0.49, density: 0.2, sink: 0.03 },
+  { id: "july4", name: "Fourth of July", holiday: true, when: "June 28 to July 4", fall: "spark", night: pair("#ff6b5a", "#cfe0ff"), day: pair("#d63a2b", "#5a7fd6"), water: 0.85, top: 0.54, density: 0.2, sink: 0.06 },
+  { id: "halloween", name: "Halloween", holiday: true, when: "October 25 to 31", fall: "firefly", night: pair("#ff9a3c", "#ffc46b"), day: pair("#e0701a", "#f0a040"), water: 0.886, top: 0.57, density: 0.14 },
+  { id: "thanksgiving", name: "Thanksgiving", holiday: true, when: "Thanksgiving week, Monday to Sunday", fall: "leaf", night: pair("#e0892e", "#c9542a"), day: pair("#d07a1c", "#b8441f"), water: 0.854, top: 0.54, density: 0.19 },
+  { id: "christmas", name: "Christmas", holiday: true, when: "December 19 to 25", fall: "snow", night: pair("#f3f6fb", "#ffe2a8"), day: pair("#dbe5f2", "#ffffff"), water: 0.885, top: 0.52, density: 0.38 },
 ];
 
 export const PRINT = Object.fromEntries(PRINTS.map((p) => [p.id, p])) as Record<PrintId, Print>;

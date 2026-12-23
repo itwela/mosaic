@@ -24,7 +24,7 @@ export function useWallView(workspaces: Workspace[]): { view: WallView; look: Lo
     : here.at === "library" || here.at === "studio" ? "milkyway"
     : AI_LIGHT[who];
   const look = lookOf(light, project >= 0 ? HUE_LIGHT[hueOf(project)] : AI_LIGHT[who]);
-  // the print shows in full where there is room for it (Home, Studio) and sinks back on busy pages
-  const quiet = here.at !== "home" && here.at !== "studio";
+  // the print shows in full on Home, whose lists stop above it, and greys back everywhere else, where words sit over it
+  const quiet = here.at !== "home";
   return { view: { colour: look.sky, picture: look.full, focus: look.focus }, look, working, quiet };
 }

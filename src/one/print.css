@@ -147,7 +147,9 @@ html, body, #root { background: #0b0e13; }
 .one .hero h1 br, .one .studio-make .huge br { display: none; }
 
 /* Home: the sea keeps the bottom of the window; the lists stop above it and scroll inside their space */
-:root[data-nav="top"] .one .home .home-scroll, :root[data-nav="top"] .home .home-scroll { overflow: hidden; padding-bottom: clamp(7rem, 34vh, 22rem); }
+/* Home's lists run down to where the print's art begins (PrintGround sets --print-top), fading out just as they reach it:
+   no open space under them, and no words over the art */
+:root[data-nav="top"] .one .home .home-scroll, :root[data-nav="top"] .home .home-scroll { overflow: hidden; padding-bottom: clamp(4rem, calc(100vh - var(--print-top, 66vh) - 1.25rem), 60vh); }
 :root[data-nav="top"] .home .board { display: flex !important; flex-direction: column; flex-wrap: nowrap !important; flex: 1 1 0 !important; min-height: 0 !important; }
 :root[data-nav="top"] .home .board-stack { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
 :root[data-nav="top"] .home .board-stack > .tile { min-height: 0 !important; }
@@ -181,14 +183,27 @@ html, body, #root { background: #0b0e13; }
 /* Pages with little on them hold it in the middle of the page, not stuck to the top over empty space.
    Studio before anything is made: the maker sits in the middle of the sky, the lake below kept clear as on Home.
    Auto margins centre it without ever cutting off the top when the window is short. */
-.one .studio .page-scroll:not(:has(.shots)) { display: flex; flex-direction: column; padding-bottom: clamp(7rem, 34vh, 22rem); }
+.one .studio .page-scroll:not(:has(.shots)) { display: flex; flex-direction: column; padding-bottom: clamp(2rem, 10vh, 7rem); }
 .one .studio .page-scroll:not(:has(.shots)) > .studio-top { margin-block: auto; padding-top: 0; }
 /* An empty Team, Library or project: its note sits in the middle of the page */
 .one .page-scroll:has(> .nothing) { display: flex; flex-direction: column; }
 .one .page-scroll > .nothing { margin: auto; align-items: center !important; text-align: center; max-width: 42rem; }
 .one .page-scroll > .nothing p { margin-inline: auto; }
 
+/* Home's two lists stay side by side down to about 19rem each; if they ever stack, each gets half the height
+   (before, the second list stacked into a row of no height and its items vanished) */
+:root .stage .home .board-stack { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)) !important; grid-auto-rows: minmax(0, 1fr); }
+/* Page headers: when the buttons don't fit beside the title they move to a line of their own, instead of
+   squeezing the title to "Te…" and pushing buttons off the edge (a chat keeps its one line and shortens its title) */
+.one :not(.chat) > .bar { flex-wrap: wrap; row-gap: 0.6rem; }
+.one :not(.chat) > .bar > .bar-title { flex: none; max-width: 100%; }
+.one :not(.chat) > .bar > .bar-do { flex-wrap: wrap; justify-content: flex-end; row-gap: 0.5rem; }
+
 /* narrow windows: the sidebar folds away, so the work area keeps a strip clear of the window buttons */
 :root[data-nav="bar"] .stage { padding-top: 2.6rem !important; }
 
 @media (prefers-reduced-motion: reduce) { .print-ground { transition: none; } }
+
+/* Studio's question may run wider than the box under it, so it stays on one line on wide windows, and breaks
+   evenly (never one word alone) when it must */
+.one .studio-make .huge { width: max-content; max-width: 92cqi; align-self: center; text-wrap: balance; }

@@ -155,6 +155,7 @@ function build(canvas: HTMLCanvasElement, first: PrintId) {
   const scale = () => Math.min(devicePixelRatio || 1, 1.5);
   const size = () => { const d = scale(), w = Math.max(1, Math.round(canvas.clientWidth * d)), h = Math.max(1, Math.round(canvas.clientHeight * d)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } return d; };
   // where the work area starts, so the print centres on it rather than on the whole window
+  let shownTop = -1;
   let left = 0; const measure = () => { const st = document.querySelector(".stage"); left = st ? Math.max(0, st.getBoundingClientRect().left) : 0; };
   const draw = () => {
     measure();
@@ -168,6 +169,11 @@ function build(canvas: HTMLCanvasElement, first: PrintId) {
     gl.uniform3fv(u("uC1"), c(0)); gl.uniform3fv(u("uC2"), c(1));
     gl.uniform4fv(u("uTrail"), trail); gl.uniform4fv(u("uDrop"), drops);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // tell the page where the art begins (the same sum as the shader's, in CSS pixels), so lists end above it
+    const cw = canvas.clientWidth, ch = canvas.clientHeight, span = cw - left, k = Math.max(span / img[0], (ch * 0.85) / img[1]), tall = img[1] * k;
+    const sink = (a.sink ?? 0) + ((b.sink ?? 0) - (a.sink ?? 0)) * mix, top = a.top + (b.top - a.top) * mix;
+    const artTop = Math.round(ch - tall * (0.94 - sink) + tall * top);
+    if (artTop !== shownTop) { shownTop = artTop; document.documentElement.style.setProperty("--print-top", `${artTop}px`); }
   };
   const ease = (v: number, to: number, k: number) => { const n = v + (to - v) * k; return Math.abs(to - n) < 0.004 ? to : n; };
   // It moves at a calm 30 frames a second; nothing runs while the window is hidden or motion is turned off.
