@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { LogicalPosition, LogicalSize, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
+import { LogicalSize, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/dpi";
 import { currentMonitor, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import JSZip from "jszip";
@@ -108,67 +108,20 @@ export default function App() {
     return () => setWorkspaceMutator(null);
   }, []);
 
-  // Window bounds persistence + screenshot ("tuck") mode. The global shortcut
+  // Screenshot ("tuck") mode, the only thing that may resize the window: never do
+  // it on focus, since macOS calls any screen-filling window "maximized". The shortcut
   // (Cmd/Ctrl+Shift+S, registered in Rust) and the same in-app key both toggle
   // a tiny bottom-right pill so the rest of the screen is free for screenshots.
   useEffect(() => {
     if (!isTauri()) return;
 
     const appWindow = getCurrentWindow();
-    let normalSize: LogicalSize | PhysicalSize = new LogicalSize(960, 640);
-    let normalPosition: LogicalPosition | PhysicalPosition = new LogicalPosition(80, 80);
-    let restoring = false;
     let screenshotMode = false;
-    let screenshotNormal: { size: LogicalSize | PhysicalSize; position: LogicalPosition | PhysicalPosition } | null = null;
+    let screenshotNormal: { size: PhysicalSize; position: PhysicalPosition } | null = null;
     let lastToggleAt = 0;
     let toggling = false;
     let disposed = false;
     const unlisten: Array<() => void> = [];
-
-    try {
-      const saved = JSON.parse(localStorage.getItem("mosaic-window-bounds") ?? "null");
-      if (saved && Number.isFinite(saved.width) && Number.isFinite(saved.height)) {
-        normalSize = new PhysicalSize(saved.width, saved.height);
-        normalPosition = new PhysicalPosition(saved.x, saved.y);
-      }
-    } catch { /* use the safe default window size */ }
-
-    const persistBounds = (size: PhysicalSize, position: PhysicalPosition) => {
-      normalSize = size;
-      normalPosition = position;
-      localStorage.setItem("mosaic-window-bounds", JSON.stringify({
-        width: size.width,
-        height: size.height,
-        x: position.x,
-        y: position.y,
-      }));
-    };
-
-    const rememberNormalBounds = async () => {
-      if (restoring || screenshotMode) return;
-      try {
-        if (await appWindow.isMinimized() || await appWindow.isMaximized() || await appWindow.isFullscreen()) return;
-        persistBounds(await appWindow.innerSize(), await appWindow.outerPosition());
-      } catch { /* the window may be closing */ }
-    };
-
-    const restoreNormalBounds = async () => {
-      try {
-        const fullscreen = await appWindow.isFullscreen();
-        const maximized = await appWindow.isMaximized();
-        if (!fullscreen && !maximized) {
-          await rememberNormalBounds();
-          return;
-        }
-
-        restoring = true;
-        if (fullscreen) await appWindow.setFullscreen(false);
-        if (await appWindow.isMaximized()) await appWindow.unmaximize();
-        await appWindow.setSize(normalSize);
-        await appWindow.setPosition(normalPosition);
-      } catch { /* let macOS finish restoring the window if its state changed */ }
-      finally { restoring = false; }
-    };
 
     const toggleScreenshotMode = async () => {
       const now = Date.now();
@@ -194,10 +147,11 @@ export default function App() {
           screenshotMode = true;
           setTucked(true);
           if (await appWindow.isFullscreen()) await appWindow.setFullscreen(false);
-          if (await appWindow.isMaximized()) await appWindow.unmaximize();
           if (navigator.userAgent.includes("Mac")) {
+            // No unmaximize here: Rust saves the exact frame and puts it back.
             await invoke("set_window_tucked", { tucked: true });
           } else {
+            if (await appWindow.isMaximized()) await appWindow.unmaximize();
             const size = await appWindow.innerSize();
             const position = await appWindow.outerPosition();
             screenshotNormal = { size, position };
@@ -235,18 +189,6 @@ export default function App() {
     screenshotToggleRef.current = () => { void toggleScreenshotMode(); };
 
     void (async () => {
-      const fullscreen = await appWindow.isFullscreen();
-      const maximized = await appWindow.isMaximized();
-      const minimized = await appWindow.isMinimized();
-      if (!fullscreen && !maximized && !minimized) await rememberNormalBounds();
-
-      if (disposed) return;
-      unlisten.push(await appWindow.onResized(() => { void rememberNormalBounds(); }));
-      unlisten.push(await appWindow.onMoved(() => { void rememberNormalBounds(); }));
-      unlisten.push(await appWindow.onFocusChanged(({ payload: focused }) => {
-        if (focused) void restoreNormalBounds();
-        else void rememberNormalBounds();
-      }));
       unlisten.push(await listen("toggle-screenshot-mode", () => { void toggleScreenshotMode(); }));
       if (disposed) unlisten.splice(0).forEach((off) => off());
     })();

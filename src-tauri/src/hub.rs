@@ -464,6 +464,18 @@ pub struct Made {
     at: u64,
     size: u64,
     from: &'static str,
+    /// Width over height, so the Library can hold each picture's place before it loads.
+    ratio: Option<f64>,
+}
+
+/// A PNG's shape from its first 24 bytes, without decoding it.
+fn png_ratio(p: &Path) -> Option<f64> {
+    use std::io::Read;
+    let mut b = [0u8; 24];
+    std::fs::File::open(p).ok()?.read_exact(&mut b).ok()?;
+    if &b[..8] != b"\x89PNG\r\n\x1a\n" || &b[12..16] != b"IHDR" { return None; }
+    let n = |i: usize| u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]) as f64;
+    (n(16) > 0.0 && n(20) > 0.0).then(|| n(16) / n(20))
 }
 
 #[tauri::command]
@@ -477,7 +489,7 @@ pub async fn library_list(app: AppHandle) -> Result<Vec<Made>, String> {
                 if m.is_dir() {
                     if depth > 0 { walk(&p, depth - 1, from, out); }
                 } else if SHOW.contains(&ext(&p).as_str()) {
-                    out.push(Made { at: millis(&p), size: m.len(), name: p.file_stem().unwrap_or_default().to_string_lossy().into_owned(), path: p.to_string_lossy().into_owned(), from });
+                    out.push(Made { at: millis(&p), size: m.len(), name: p.file_stem().unwrap_or_default().to_string_lossy().into_owned(), path: p.to_string_lossy().into_owned(), from, ratio: None });
                 }
             }
         }
@@ -489,6 +501,7 @@ pub async fn library_list(app: AppHandle) -> Result<Vec<Made>, String> {
         let kept: HashSet<u64> = out.iter().filter(|m| m.from == "mosaic").map(|m| m.size).collect();
         out.retain(|m| m.from == "mosaic" || !kept.contains(&m.size));
         out.truncate(1500);
+        for m in &mut out { m.ratio = png_ratio(Path::new(&m.path)); }
         let scope = app.asset_protocol_scope();
         let _ = scope.allow_directory(made_dir()?, true);
         let _ = scope.allow_directory(home()?.join(".codex/generated_images"), true);
@@ -674,6 +687,19 @@ pub fn zen_stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_png_gives_its_shape_and_anything_else_gives_none() {
+        let p = std::env::temp_dir().join(format!("mosaic-ratio-{}.png", std::process::id()));
+        let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        b.extend(1536u32.to_be_bytes()); b.extend(1024u32.to_be_bytes());
+        std::fs::write(&p, &b).unwrap();
+        assert_eq!(png_ratio(&p), Some(1.5));
+        std::fs::write(&p, b"not a picture, just some words").unwrap();
+        assert_eq!(png_ratio(&p), None);
+        std::fs::remove_file(&p).unwrap();
+        assert_eq!(png_ratio(&p), None);
+    }
 
     #[test]
     fn team_requests_stay_inside_the_api() {
