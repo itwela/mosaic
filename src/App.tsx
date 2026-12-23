@@ -32,7 +32,7 @@ import PrintGround from "./one/PrintGround";
 import { useWallView } from "./one/wallview";
 import { Mark } from "./one/bits";
 import Icon from "./components/Icon";
-import { useTheme } from "./lib/theme";
+import { usePrint, useTheme } from "./lib/theme";
 import { Workspace } from "./types";
 import { sessionToMeta, SessionStatus, TabMeta, AgentScreenState, TabSignals } from "./lib/agents";
 import { createWorkspaceBundle, EmbeddedFile, loadWorkspaces, parseWorkspaceBundle, saveWorkspaces, setWorkspaceMutator } from "./store/workspaces";
@@ -86,7 +86,7 @@ export default function App() {
       return next;
     });
   }, [activeId, view]);
-  const theme = useTheme(), wall = useWallView(workspaces);
+  const theme = useTheme(), print = usePrint(), wall = useWallView(workspaces);
   // The light's own colours run through the whole window: fills, links, the lit tile in the logo.
   useEffect(() => { const r = document.documentElement.style, l = wall.look; r.setProperty("--who", l.sky); r.setProperty("--who-deep", l.deep); r.setProperty("--who-night", l.night); r.setProperty("--frost", `url("${l.frost}")`); }, [wall.look]);
   // Field notes stays mounted after its first open so switching back is instant.
@@ -447,7 +447,7 @@ export default function App() {
 
   return (
     <div className="app" data-view={view} data-tucked={tucked || undefined}>
-      <PrintGround working={wall.working} quiet={wall.quiet} night={theme === "night"} />
+      <PrintGround working={wall.working} quiet={wall.quiet} night={theme === "night"} print={print} />
       {tucked && (() => {
         const metas = Object.values(tabMeta);
         const working = metas.filter((m) => m.status === "running").length;

@@ -41,6 +41,15 @@ let noteTarget = null;
 const zoomKey = 'fieldnotes-app-zoom-v1';
 let zoomLevel = 1;
 
+// CSS zoom does not change what media queries see, so a zoomed-in page in a narrow window would keep its
+// wide layout and clip. Mark the page cramped from the width it really has, and the narrow layout takes over.
+function fitWidth() {
+  const z = parseFloat(document.documentElement.style.zoom) || 1;
+  document.documentElement.toggleAttribute('data-cramped', innerWidth / z < 760);
+  document.documentElement.toggleAttribute('data-short', innerHeight / z < 720);
+}
+addEventListener('resize', fitWidth);
+
 async function setZoom(level, persist = true) {
   zoomLevel = Math.min(1.6, Math.max(0.7, Math.round(level * 10) / 10));
   localStorage.setItem(zoomKey, String(zoomLevel));
@@ -60,6 +69,7 @@ async function setZoom(level, persist = true) {
   // The text is larger to begin with now, so each step up adds a little less.
   // Someone who had zoomed in keeps the size they were reading at.
   document.documentElement.style.zoom = webviewZoomed ? '' : String(zoomLevel > 1 ? 1 + (zoomLevel - 1) * 0.6 : zoomLevel);
+  fitWidth();
 
   if (persist && state) {
     state._settings = { ...(state._settings || {}), zoom: zoomLevel };

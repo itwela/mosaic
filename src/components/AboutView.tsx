@@ -11,7 +11,7 @@ export default function AboutView() {
       <p className="plate-by">Made by Caveman Creative</p>
       <p>Making tech make sense. Est. 2026, @cavemancreativehq</p>
       <p className="plate-v">Version {version}</p>
-      <p className="plate-note">Mosaic is set like a woodblock print. Under every screen is an original print of a small island of old pines in a still mountain lake on a winter night, after Hiroshi Yoshida, with an overcast daytime edition. It is set moving in code: the snow falls and drifts, the reflection shimmers, the snow thickens while your AIs work, and it scatters from your hand. Titles are in Cabinet Grotesk and everything else in Ranade, both by the Indian Type Foundry (ITF Free Font License).</p>
+      <p className="plate-note">Mosaic is set like a woodblock print. Under every screen is an original print of a still mountain lake, after Hiroshi Yoshida and Kawase Hasui: pines in winter snow, a weeping cherry in spring, a willow with fireflies in summer, a maple in autumn, and a print of its own for each holiday, each with a night and a daytime edition. It changes with the calendar, or you can pick one in Settings. It is set moving in code: snow, petals, fireflies, leaves or sparks drift through it, the reflection shimmers, more falls while your AIs work, and it all scatters from your hand. Titles are in Cabinet Grotesk and everything else in Ranade, both by the Indian Type Foundry (ITF Free Font License).</p>
       <p className="plate-note">Each project wears one of these photographs. Each one is shared freely by the person who took it. Choose one to see it where it lives.</p>
     </aside>
     <section className="gallery" aria-label="Photographs">

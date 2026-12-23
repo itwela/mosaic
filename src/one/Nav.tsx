@@ -55,6 +55,7 @@ export default function Nav(p: Props) {
   // The side of the one pane of glass: where you can go, your projects, and how much each AI has left.
   return <nav className="one nav nav-rail" aria-label="Main">
     <div className="rail-top" data-tauri-drag-region>
+      <button className="rail-icon" onClick={() => { goTo({ at: "settings" }); setTimeout(() => document.getElementById("prints")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120); }} aria-label="Change the print" title="Change the print"><G n="blossom" s={18} /></button>
       <button className="rail-icon" onClick={() => setTheme(theme === "day" ? "night" : "day")} aria-label={theme === "day" ? "Switch to Night" : "Switch to Day"} title={theme === "day" ? "Night" : "Day"}><G n={theme === "day" ? "moon" : "sun"} s={18} /></button>
     </div>
     <button className="rail-new" onClick={() => { goTo({ at: "home" }); setTimeout(() => document.querySelector<HTMLTextAreaElement>(".hero textarea")?.focus(), 60); }}><G n="plus" s={19} /><span>Ask for something</span></button>

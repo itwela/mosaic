@@ -50,6 +50,7 @@ const I: Record<string, ReactNode> = {
   sun: <><circle cx="10" cy="10" r="3.4" /><path d="M10 2.6v1.8M10 15.600v1.800M2.600 10h1.800M15.600 10h1.800M4.800 4.800 6 6M14 14l1.200 1.200M4.800 15.200 6 14M14 6l1.200-1.200" /></>,
   moon: <path d="M16.200 11.800A6.700 6.700 0 0 1 8.200 3.800a6.700 6.700 0 1 0 8 8z" />,
   text: <path d="M4 5.500V4h12v1.500M10 4v12M7.500 16h5" />,
+  blossom: <>{[0, 72, 144, 216, 288].map((a) => <path key={a} transform={`rotate(${a} 10 10)`} d="M10 8.300C8.400 7.100 8 5 9.100 3.300L10 4.300l.9-1C12 5 11.600 7.100 10 8.300z" />)}<circle cx="10" cy="10" r="1.100" /></>,
 };
 
 export function G({ n, s = 20, className }: { n: string; s?: number; className?: string }) {

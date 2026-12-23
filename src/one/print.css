@@ -167,6 +167,27 @@ html, body, #root { background: #0b0e13; }
 .limit-key i[data-k="hour"] { margin-left: 0.35rem; background: var(--limit-hour); }
 @media (max-width: 1000px) { .limit-key { display: none; } }
 
+/* The print picker in Settings: a thumbnail of each print, in tonight's or today's edition */
+.print-pick { display: grid; gap: .5rem; }
+.print-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.6rem, 1fr)); gap: .75rem .65rem; }
+.print-sub { margin: .9rem 0 .15rem; font: 600 .82rem/1.2 var(--font-body, inherit); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.one .print-tile { display: grid; gap: .15rem; padding: .3rem .3rem .45rem; border-radius: .8rem; text-align: left; color: var(--ink); background: transparent; border: 1px solid transparent; transition: background-color .2s, border-color .2s; }
+.one .print-tile:hover { background: var(--raise); }
+.one .print-tile[aria-pressed="true"] { border-color: var(--main); background: color-mix(in srgb, var(--main) 10%, transparent); }
+.print-tile img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .55rem; margin-bottom: .3rem; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent); }
+.print-tile b { font-size: .9rem; font-weight: 600; padding: 0 .15rem; }
+.print-tile small { font-size: .8rem; line-height: 1.3; color: var(--ink-2); padding: 0 .15rem; }
+
+/* Pages with little on them hold it in the middle of the page, not stuck to the top over empty space.
+   Studio before anything is made: the maker sits in the middle of the sky, the lake below kept clear as on Home.
+   Auto margins centre it without ever cutting off the top when the window is short. */
+.one .studio .page-scroll:not(:has(.shots)) { display: flex; flex-direction: column; padding-bottom: clamp(7rem, 34vh, 22rem); }
+.one .studio .page-scroll:not(:has(.shots)) > .studio-top { margin-block: auto; padding-top: 0; }
+/* An empty Team, Library or project: its note sits in the middle of the page */
+.one .page-scroll:has(> .nothing) { display: flex; flex-direction: column; }
+.one .page-scroll > .nothing { margin: auto; align-items: center !important; text-align: center; max-width: 42rem; }
+.one .page-scroll > .nothing p { margin-inline: auto; }
+
 /* narrow windows: the sidebar folds away, so the work area keeps a strip clear of the window buttons */
 :root[data-nav="bar"] .stage { padding-top: 2.6rem !important; }
 

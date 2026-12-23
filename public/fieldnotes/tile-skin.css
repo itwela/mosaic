@@ -106,3 +106,31 @@
 /* every control and label in Ranade, even where the old sheets set Inter, DM Sans or Jomhuria */
 :root[data-theme] body, :root[data-theme] body :not(code, pre, kbd, samp) { font-family: "Ranade", -apple-system, sans-serif; }
 :root[data-theme] :is(.masthead h1, .list-heading h2, .dialog-head strong) { font-family: "Cabinet Grotesk", "Helvetica Neue", sans-serif !important; line-height: 1.15 !important; }
+
+/* The checklist tabs never shrink below their name and count: they wrap onto a second row instead of clipping */
+:root[data-theme] .tabs { flex-wrap: wrap; overflow: visible; row-gap: 8px; }
+:root[data-theme] .tab { flex: none; max-width: 100%; }
+:root[data-theme] .tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:root[data-theme] .tab-badge { flex: none; }
+
+/* Buttons and counts keep to one line, and the rows they sit in wrap rather than squeeze them */
+:root[data-theme] :is(.client-add-btn, .filter-cycle, .file-menu > summary, .add-task-btn, .zoom-level, .count, #save-label, .client-label) { white-space: nowrap; flex: none; }
+:root[data-theme] .masthead { height: auto; min-height: 58px; flex-wrap: wrap; row-gap: 8px; }
+:root[data-theme] :is(.header-right, .toolbar) { flex-wrap: wrap; row-gap: 8px; min-width: 0; }
+:root[data-theme] .search { flex: 1 1 14rem; min-width: 9rem; }
+:root[data-theme] .list-heading { height: auto; flex-wrap: wrap; gap: 8px 12px; }
+:root[data-theme] .list-heading > div:first-child { min-width: 0; }
+:root[data-theme] .heading-actions { flex: none; }
+
+/* Zoomed in, or in a narrow window: the narrow layout (see fitWidth in app.js) */
+:root[data-cramped] :is(.client-label, #save-label, .heading-actions .count) { display: none; }
+:root[data-cramped] .client-control, :root[data-cramped] .client-select-wrap { flex: 1; min-width: 0; }
+:root[data-cramped] .client-select { width: 100%; }
+:root[data-cramped] .item { align-items: start; }
+:root[data-cramped] .item .status-button { margin-top: 2px; }
+:root[data-cramped] .item-main { row-gap: 4px; }
+:root[data-cramped] .item-title { flex-basis: 100%; }
+/* Zoomed in, the fixed header would leave the list a sliver: the whole page scrolls as one column instead */
+:root:is([data-cramped], [data-short]) .shell { overflow-y: auto; }
+:root:is([data-cramped], [data-short]) .top-shell { position: static; }
+:root:is([data-cramped], [data-short]) .list { flex: none; overflow: visible; }
