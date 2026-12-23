@@ -1,3 +1,4 @@
+import { TightRule, useTight } from "../lib/tight";
 import PanelMount from "./PanelMount";
 import PaneSize from "./PaneSize";
 import Icon from "./Icon";
@@ -25,9 +26,15 @@ interface Props {
   onUpdate: (ws: Workspace) => void;
   onToggleScreenshot: () => void;
   side?: React.ReactNode;
+  /** the project's icon, which stands in for its name when the window is small */
+  face?: React.ReactNode;
 }
 
-export default function WorkspaceGrid({ active, workspace, tabMeta, onUpdate, onToggleScreenshot, side }: Props) {
+const FIT: TightRule[] = [{ box: ".grid-workspace-name", text: ".grid-name-text" }];
+
+export default function WorkspaceGrid({ active, workspace, tabMeta, onUpdate, onToggleScreenshot, side, face }: Props) {
+  const bar = useRef<HTMLDivElement>(null);
+  useTight(bar, FIT);
   const panels = workspace.panels;
   const gridRef = useRef<HTMLDivElement>(null);
   const [gridWidth, setGridWidth] = useState(window.innerWidth);
@@ -271,8 +278,8 @@ export default function WorkspaceGrid({ active, workspace, tabMeta, onUpdate, on
       const end = () => { document.documentElement.classList.remove("pane-resizing"); window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", end); };
       window.addEventListener("pointerup", end); window.addEventListener("pointercancel", end);
     }}>
-      <div className="grid-toolbar" data-tauri-drag-region>
-        <span className="grid-workspace-name">{workspace.name}</span>
+      <div className="grid-toolbar" ref={bar} data-tauri-drag-region>
+        <span className="grid-workspace-name" title={workspace.name}>{face}<span className="grid-name-text">{workspace.name}</span></span>
         {side}
         <span className="grid-summary">
           <span>{panels.length === 0 ? "no panes yet" : `${panels.length} ${panels.length === 1 ? "pane" : "panes"}`}</span>

@@ -1,4 +1,5 @@
 // ⌘K: go anywhere, open anything, or just ask.
+import { ProjectIcon, projectIcon } from "./ProjectIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
@@ -26,7 +27,7 @@ export default function Finder({ workspaces, onOpenProject, onClose }: { workspa
   const chats = useChats(), old = usePast(), saved = useCommandDb(), list = useRef<HTMLDivElement>(null);
   const all = useMemo<Hit[]>(() => [
     ...PAGES.map(([at, name, icon, words]) => ({ id: `p-${at}`, name, sub: "", kind: "Go to", mark: <G n={icon} />, words, weight: 3, run: () => goTo({ at }) })),
-    ...workspaces.map((w, n) => ({ id: `w-${w.id}`, name: w.name, sub: "Project", kind: "Projects", mark: <span className="proj-dot" data-glass={GLASS[n % GLASS.length]} />, weight: 3, run: () => onOpenProject(w.id) })),
+    ...workspaces.map((w, n) => ({ id: `w-${w.id}`, name: w.name, sub: "Project", kind: "Projects", mark: projectIcon(w.id) ? <ProjectIcon id={w.id} i={n} /> : <span className="proj-dot" data-glass={GLASS[n % GLASS.length]} />, weight: 3, run: () => onOpenProject(w.id) })),
     ...chats.map((c) => ({ id: `c-${c.meta.id}`, name: c.meta.title, sub: c.meta.preview ?? "", kind: "Chats", mark: <AiMark ai={c.meta.ai} size={26} />, weight: 2, run: () => goTo({ at: "chat", chat: c.meta.id }) })),
     ...workspaces.flatMap((w) => w.panels.flatMap((p) => (p.launchItems ?? []).map((l) => ({ id: `l-${l.id}`, name: l.name, sub: `${p.name ? `${p.name}, ` : ""}${w.name}`, kind: "Files and links", mark: <G n={l.kind === "url" ? "globe" : "file"} />, words: l.path, weight: 1, run: () => { (l.kind === "url" ? openUrl(/^\w+:/.test(l.path) ? l.path : `https://${l.path}`) : invoke("open_path", { path: l.path })).catch((e: unknown) => note(String(e))); } })))),
     ...old.map((p) => ({ id: `o-${p.id}`, name: p.title, sub: `From a terminal, ${ago(p.at)}`, kind: "Older chats", mark: <AiMark ai={p.provider} size={26} />, words: p.cwd, run: () => void adoptPast(p, habits.get().access).then((id) => goTo({ at: "chat", chat: id }), (e) => note(String(e))) })),

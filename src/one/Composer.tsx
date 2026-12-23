@@ -1,4 +1,5 @@
 // The writing box. The same one everywhere: home, a chat, a project.
+import { TightRule, useTight } from "../lib/tight";
 import { ClipboardEvent, DragEvent, KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -124,6 +125,7 @@ export function AccessPicker({ access, onChange }: { access: Access; onChange: (
   </Pop>;
 }
 
+const FIT: TightRule[] = [{ box: ".composer-set .btn-quiet", text: "span" }];
 export interface Sent { text: string; files: string[] }
 export default function Composer({ onSend, placeholder, autoFocus, children, sendLabel = "Send", busy, onStop, keep, seed, accept, disabled }: {
   onSend: (s: Sent) => void | boolean; placeholder: string; autoFocus?: boolean; children?: React.ReactNode; sendLabel?: string;
@@ -134,6 +136,7 @@ export default function Composer({ onSend, placeholder, autoFocus, children, sen
   const [files, setFiles] = useState<string[]>([]);
   const [shots, setShots] = useState<string[] | null>(null);
   const box = useRef<HTMLTextAreaElement>(null), root = useRef<HTMLFormElement>(null);
+  useTight(root, FIT);
   const add = (paths: string[]) => { const ok = accept ? paths.filter(accept) : paths; if (ok.length < paths.length) note("Only pictures can be used here."); if (ok.length) setFiles((f) => [...new Set([...f, ...ok])].slice(0, 20)); };
   const addRef = useRef(add); addRef.current = add;
 

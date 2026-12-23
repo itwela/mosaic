@@ -143,6 +143,19 @@ html, body, #root { background: var(--paper, #0b0e13); }
 .one :is(.hero-write, .cover-write, .studio-make) > :is(.composer, form, div:has(> .composer)) { width: 100%; text-align: left; }
 .one :is(.hero-write, .cover-write, .studio-make) .composer { width: 100%; }
 .one .cover-facts { justify-content: center; }
+/* A project's overview: everything sits on the page's centre line, and a short page rests in the middle of the panel.
+   The auto margins fall to nothing once the page is long enough to scroll. */
+.one .project .page-scroll > * { flex-shrink: 0; }
+.one .project .page-scroll > :first-child { margin-top: auto; }
+.one .project .page-scroll > :last-child { margin-bottom: auto; }
+.one .project .wall-label { margin-left: 0; text-align: center; }
+.one .project .screens { display: flex; flex-wrap: wrap; justify-content: center; }
+.one .project .screen { flex: 0 1 19rem; min-width: min(100%, 15rem); }
+.one .project .shelves { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.6rem 3.2rem; }
+.one .project .shelf-wrap { min-width: 0; max-width: 100%; }
+.one .project .shelf { justify-content: center; }
+.one .project .project-chats { width: min(100%, 60rem); margin-inline: auto; }
+.one .project .project-chats > header { justify-content: center; text-align: center; } .one .project .project-chats > header h2 { flex: 0 1 auto; }
 .one .cover h1 { font-weight: 800 !important; letter-spacing: -0.022em !important; font-family: var(--font-display) !important; }
 .one .studio-make .huge { font-weight: 800 !important; letter-spacing: -0.022em !important; }
 .one .hero h1 br, .one .studio-make .huge br { display: none; }
@@ -215,3 +228,59 @@ html, body, #root { background: var(--paper, #0b0e13); }
 :root .page-bar .page-bar-title { font: 800 2.6rem/1.1 var(--font-display) !important; letter-spacing: -0.015em !important; }
 /* Print names sit on one line across a row, however long the dates under them run */
 .one .print-tile { align-content: start; }
+
+/* A project's icon, beside its name (ProjectIcon.tsx). Sized by --icon where it sits. */
+.proj-icon { --icon: 1.95rem; display: inline-grid; place-items: center; flex: none; width: var(--icon); height: var(--icon); overflow: hidden; border-radius: calc(var(--icon) * 0.2); font: 400 calc(var(--icon) * 0.76)/1 "Apple Color Emoji", var(--font-body); letter-spacing: 0; text-shadow: none; }
+.proj-icon[data-kind="symbol"] { background: var(--main); color: #fff; }
+.icon-pick .proj-icon[data-kind="symbol"] { background: var(--raise-2); color: var(--ink); }
+/* A mid-grey tile, so dark and pale emoji both show, day and night. */
+.proj-icon[data-kind="emoji"] { background: #59606e; font-size: calc(var(--icon) * 0.64); }
+.proj-icon svg { width: calc(var(--icon) * 0.66) !important; height: calc(var(--icon) * 0.66) !important; }
+.proj-icon img { width: 100%; height: 100%; object-fit: cover; }
+.proj-icon[data-kind="logo"] { overflow: visible; border-radius: 0; }
+.proj-icon[data-kind="logo"] img { object-fit: contain; border-radius: calc(var(--icon) * 0.12); }
+.one .cover-title { display: flex; align-items: center; justify-content: center; gap: clamp(0.7rem, 1.6cqi, 1.2rem); max-width: 100%; }
+.one .cover-title h1 { min-width: 0; }
+.cover-title .proj-icon { --icon: clamp(2.6rem, 5.4cqi, 4.6rem); }
+:is(.proj, .proj-go) .proj-icon { --icon: 1.5em; margin-right: 0.45em; vertical-align: -0.35em; }
+.nav-drops .proj-icon { --icon: 1.6rem; }
+.one .cover-icon-btn { margin-left: auto; padding-left: 0.8rem; }
+.cover-icon-btn :is(.proj-icon, .rail-photo) { --icon: 1.7rem; width: 1.7rem; height: 1.7rem; }
+.icon-grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 0.3rem; padding: 0.5rem 0.8rem; }
+.one .icon-pick, .icon-pop .icon-pick { display: grid; place-items: center; aspect-ratio: 1; padding: 0; border-radius: var(--round-s); }
+.icon-photos { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+.icon-pick:hover { background: var(--raise); }
+.icon-pick[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--focus); }
+.icon-type { display: flex; gap: 0.5rem; padding: 0.4rem 0.8rem 0.9rem; }
+.icon-type input { flex: 1; min-width: 0; min-height: 2.6rem; padding: 0 0.8rem !important; border-radius: var(--round-s); background: var(--raise) !important; }
+.icon-type .btn:disabled { opacity: 0.5; }
+@container page (max-width: 40rem) { .one .cover-icon-btn { padding: 0.3rem 0.8rem; } .one .cover-icon-btn > .proj-icon { display: inline-grid; } .one .cover-icon-btn > .rail-photo { display: block; } }
+
+/* The side's projects: a row each, its dots on hover, and the way to bring one in underneath. */
+.rail-list { flex: 0 1 auto; }
+.rail-row { position: relative; flex: none; display: flex; border-radius: var(--round-s); }
+.one .rail-row .rail-proj { flex: 1; min-width: 0; }
+.rail-row[data-from] { opacity: 0.4; }
+.rail-row[data-drop="before"] { box-shadow: 0 -2px 0 var(--link-side); } .rail-row[data-drop="after"] { box-shadow: 0 2px 0 var(--link-side); }
+.rail-list[data-dragging] { cursor: grabbing; }
+.rail-row .proj-more { top: 50%; right: 0.25rem; transform: translateY(-50%); opacity: 0; }
+.one .rail-row .proj-more button:not(.row) { width: 2rem; height: 2rem; border-radius: 0.5rem; color: var(--ink); opacity: 1; }
+.rail-row:is(:hover, :focus-within) .proj-more, .rail-row .proj-more:has([aria-expanded="true"]) { opacity: 1; }
+.rail-row:is(:hover, :focus-within, :has([aria-expanded="true"])) .rail-proj { padding-right: 2.4rem; background: var(--raise); } .rail-row:is(:hover, :focus-within) :is(.nav-n, .led) { visibility: hidden; }
+.one .rail-import { display: flex; align-items: center; gap: 0.7rem; flex: none; min-height: 2.6rem; margin: 0.15rem -0.3rem 0; padding: 0 0.6rem 0 0.8rem; border-radius: var(--round-s); color: var(--ink-2); font-size: 0.9375rem; text-align: left; }
+.one .rail-import:hover { background: var(--raise); color: var(--ink); }
+@media (max-width: 1000px) {
+  .one .rail-import { justify-content: center; padding: 0; }
+  .rail-row .proj-more, .rail-row:hover .proj-more { opacity: 0; pointer-events: none; }
+  .one .rail-row .rail-proj { padding: 0 !important; } .rail-row:is(:hover, :focus-within) :is(.nav-n, .led) { visibility: visible; }
+}
+
+/* No room for the words: the icon alone (lib/tight.ts). */
+.stage .grid-workspace-name { display: flex; align-items: center; gap: 0.7rem; flex: 0 1 auto; max-width: none; min-width: 0; }
+.grid-workspace-name > :is(.proj-icon, .rail-photo) { --icon: 2.3rem; width: 2.3rem; height: 2.3rem; }
+.grid-name-text { min-width: 0; padding-right: 0.2rem; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+.stage .grid-toolbar > .grid-deck { flex: 0 100 36rem; min-width: 16rem; } .stage .grid-toolbar > .proj-side { flex: none; }
+.grid-workspace-name[data-tight] > .grid-name-text, .composer-set .btn-quiet[data-tight] > span, .launcher-header[data-tight] .launcher-launch-label { display: none !important; }
+.tab-item[data-tight] .tab-title { display: none; }
+.launcher-label { flex-shrink: 1 !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.launcher-header[data-tight] .launcher-btn-primary { flex: none; min-width: 2.4rem; padding-inline: 0.6rem !important; }

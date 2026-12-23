@@ -2,21 +2,18 @@
 // its terminals as small live screens, its files and links on a shelf, its chats.
 import { ReactNode, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useChats } from "../ai/chats.ts";
 import { EXT_COLORS, faviconUrl } from "../components/LauncherPanel";
 import { terminalTail } from "../components/Terminal";
 import { agentBadge, TabMeta } from "../lib/agents";
 import { LaunchItem, Workspace } from "../types";
-import { folderName, G, note, Pop, Switch, turn } from "./bits";
+import { folderName, G, note, Switch, turn } from "./bits";
 import { ChatRow } from "./ChatView";
-import { HUE_LIGHT, hueOf } from "./colours";
 import Composer, { AccessPicker, AiPicker, FolderPicker } from "./Composer";
-import { LIGHTS, type LightId } from "./lights";
-import { isLight, lookOf, projectPick, useLooks } from "./photos";
 import { goTo, habits, past, projects, setProject, usePast, usualFolder } from "./store";
 import { begin } from "./starting";
+import { IconPicker, ProjectFace, ProjectIcon } from "./ProjectIcon";
 
 export function projectFolder(w: Workspace): string {
   const own = projects.get()[w.id]?.folder;
@@ -28,27 +25,6 @@ export function projectFolder(w: Workspace): string {
 export const ProjectSide = ({ id, side }: { id: string; side: "overview" | "panes" }) => <Switch label="Project side" className="proj-side" value={side} onChange={(s) => setProject(id, { side: s })} options={[{ id: "overview", name: "Overview" }, { id: "panes", name: "Terminals" }]} />;
 
 const openItem = (l: LaunchItem) => (l.kind === "url" ? openUrl(/^\w+:/.test(l.path) ? l.path : `https://${l.path}`) : invoke("open_path", { path: l.path })).catch((e: unknown) => note(String(e)));
-
-// The photograph behind a project: any of the eighteen, or one of your own.
-export function PhotoPicker({ id, i }: { id: string; i: number }) {
-  projects.use(); useLooks();
-  const pick = projectPick(id, i), usual = HUE_LIGHT[hueOf(i)], look = lookOf(pick, usual);
-  const own = async (close: () => void) => {
-    const f = await open({ multiple: false, title: "Choose a picture for this project", filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "heic", "webp", "gif", "tif", "tiff"] }] }).catch(() => null);
-    if (typeof f !== "string") return;
-    try { const path = await invoke<string>("project_photo", { path: f }); setProject(id, { photo: path }); close(); note("Picture changed"); } catch (e) { note(String(e)); }
-  };
-  return <Pop label="Project picture" width={520} align="end" className="photo-pop" button={(on, t) => <button className="cover-pic" aria-expanded={on} onClick={t} title="Change the picture"><img src={look.thumb} alt="" /><span><G n="library" s={17} />Change picture</span></button>}>
-    {(close) => <>
-      <div className="pop-title">Picture for this project<small>It fills the wall and its tiles</small></div>
-      <div className="photo-grid">{(Object.keys(LIGHTS) as LightId[]).map((l) => <button key={l} className="photo-pick" aria-pressed={pick === l} onClick={() => { setProject(id, { photo: l }); close(); }} title={LIGHTS[l].name}><img src={`/wall/${l}-thumb.webp`} alt="" /><span>{LIGHTS[l].name}</span></button>)}</div>
-      <div className="pop-foot">
-        <button className="row" onClick={() => void own(close)}><G n="imp" /><span className="row-text"><b>Use a picture of your own</b><small>A photo, a screenshot, anything you like</small></span></button>
-        {pick !== usual && <button className="row" onClick={() => { setProject(id, { photo: undefined }); close(); }}><G n="again" /><span className="row-text"><b>Back to the usual one</b><small>{isLight(pick) ? LIGHTS[usual].name : "Your own picture is kept on this Mac"}</small></span></button>}
-      </div>
-    </>}
-  </Pop>;
-}
 
 // A terminal as a small screen: its last few lines, live, and a light for what it's doing.
 function Screen({ id, title, m, onOpen }: { id: string; title: string; m?: TabMeta; onOpen: () => void }) {
@@ -83,10 +59,10 @@ export default function ProjectView({ w, i, side, tabMeta, onPanes }: { w: Works
   const busy = shells.filter((x) => x.m?.status === "running").length + chats.filter((c) => c.busy && !c.asks.length).length;
   const facts = [need ? `${need} ${need === 1 ? "needs" : "need"} you` : "", busy ? `${busy} working` : "", `${shells.length} ${shells.length === 1 ? "terminal" : "terminals"}`, chats.length ? `${chats.length} ${chats.length === 1 ? "chat" : "chats"}` : "", folderName(folder)].filter(Boolean);
   return <div className="page project">
-    <header className="bar cover-bar" data-tauri-drag-region>{side}<PhotoPicker id={w.id} i={i} /></header>
+    <header className="bar cover-bar" data-tauri-drag-region>{side}<IconPicker id={w.id} i={i} button={(on, t, icon) => <button className="cover-pic cover-icon-btn" aria-expanded={on} onClick={t} title={icon ? "Change the icon" : "Add an icon"} aria-label={icon ? "Change icon" : "Add icon"}><ProjectFace id={w.id} i={i} /><span>{icon ? "Change icon" : "Add icon"}</span></button>} /></header>
     <div className="page-scroll">
       <section className="cover" data-tauri-drag-region>
-        <h1>{turn(w.name)}</h1>
+        <div className="cover-title"><ProjectIcon id={w.id} i={i} /><h1>{turn(w.name)}</h1></div>
         <p className="cover-facts">{facts.map((f, n) => <span key={f} data-needs={(n === 0 && need > 0) || undefined}>{f}</span>)}</p>
         <div className="cover-write"><Composer keep={`project-${w.id}`} autoFocus placeholder={`What's next for ${w.name}?`} onSend={({ text, files }) => void begin({ text, files, folder, project: w.id })}>
           <FolderPicker folder={folder} choices={[...new Set([...w.panels.flatMap((p) => p.tabs.map((t) => t.cwd ?? "")), ...old.map((p) => p.cwd)].filter(Boolean))]} onChange={(f) => setProject(w.id, { folder: f })} />
@@ -95,7 +71,7 @@ export default function ProjectView({ w, i, side, tabMeta, onPanes }: { w: Works
         </Composer></div>
       </section>
       {shells.length > 0 && <section className="screens-wrap"><h2 className="wall-label">Terminals</h2><div className="screens">{shells.map(({ t, m }) => <Screen key={t.id} id={t.id} m={m} title={`${m?.agent ? agentBadge(m.agent)?.name ?? "Terminal" : "Terminal"}${t.title && !/^(shell|zsh|\$ shell)$/.test(t.title) ? `, ${t.title}` : ""}`} onOpen={onPanes} />)}</div></section>}
-      {boards.map((b) => <section key={b.id} className="shelf-wrap"><h2 className="wall-label">{b.name || "Files and links"}</h2><div className="shelf">{b.launchItems!.map((l) => <button key={l.id} className="shelf-item" title={l.path} onClick={() => void openItem(l)}><span className="shelf-icon"><ShelfIcon l={l} /></span><span className="shelf-name">{l.name}</span></button>)}</div></section>)}
+      {boards.length > 0 && <div className="shelves">{boards.map((b) => <section key={b.id} className="shelf-wrap"><h2 className="wall-label">{b.name || "Files and links"}</h2><div className="shelf">{b.launchItems!.map((l) => <button key={l.id} className="shelf-item" title={l.path} onClick={() => void openItem(l)}><span className="shelf-icon"><ShelfIcon l={l} /></span><span className="shelf-name">{l.name}</span></button>)}</div></section>)}</div>}
       {chats.length > 0 && <section className="tile project-chats"><header><h2>Chats</h2></header><div className="tile-rows">{chats.map((c) => <ChatRow key={c.meta.id} c={c} onOpen={() => goTo({ at: "chat", chat: c.meta.id })} />)}</div></section>}
       {!chats.length && !boards.length && !shells.length && <div className="nothing"><h2>Nothing here yet</h2><p>Chats you start here stay with this project. Add terminals, files and links from the Terminals side.</p><button className="btn" onClick={onPanes}><G n="term" s={18} />Open Terminals</button></div>}
     </div>

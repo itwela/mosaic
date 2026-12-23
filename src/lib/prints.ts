@@ -49,7 +49,7 @@ export const PRINTS: Print[] = [
   { id: "thanksgiving", name: "Thanksgiving", holiday: true, when: "Thanksgiving week, Monday to Sunday", fall: "leaf", night: pair("#e0892e", "#c9542a"), day: pair("#d07a1c", "#b8441f"), water: 1.2, density: 0.19,
     ink: { night: { press: "#965310", hover: "#9f5a14", link: "#f3b877", paper: "#0c0f18" }, day: { press: "#80450c", hover: "#6a3908", link: "#80450c", paper: "#f1f2f6" } } },
   { id: "christmas", name: "Christmas", holiday: true, when: "December 19 to 25", fall: "snow", night: pair("#f3f6fb", "#ffe2a8"), day: pair("#dbe5f2", "#ffffff"), water: 1.2, density: 0.38,
-    ink: { night: { press: "#b01c2e", hover: "#bf2638", link: "#ffaca8", paper: "#080c18" }, day: { press: "#9c1526", hover: "#82101e", link: "#9c1526", paper: "#ebf1f8" } } },
+    ink: { night: { press: "#1c6b45", hover: "#217a50", link: "#8fdcb2", paper: "#080c18" }, day: { press: "#17593a", hover: "#10472d", link: "#17593a", paper: "#ebf1f8" } } },
 ];
 
 export const PRINT = Object.fromEntries(PRINTS.map((p) => [p.id, p])) as Record<PrintId, Print>;

@@ -98,7 +98,7 @@ export function goTo(s: Spot) {
 export const goBack = () => spot.set(trail.pop() ?? { at: "home" });
 
 // Folder and last-used side of each project.
-export interface ProjectPrefs { folder?: string; side?: "overview" | "panes"; photo?: string }
+export interface ProjectPrefs { folder?: string; side?: "overview" | "panes"; photo?: string; icon?: string }
 export const projects = box<Record<string, ProjectPrefs>>({}, "mosaic-projects");
 export const setProject = (id: string, p: ProjectPrefs) => projects.set((all) => ({ ...all, [id]: { ...all[id], ...p } }));
 

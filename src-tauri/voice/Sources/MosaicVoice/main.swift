@@ -20,6 +20,12 @@ final class Voice {
     func run() {
         bubble.model.onCancel = { [weak self] in self?.fn.reset(); self?.cancelDictation() }
         bubble.model.onStop = { [weak self] in self?.fn.reset(); self?.finishDictation() }
+        bubble.model.onDismiss = { [weak self] in self?.bubble.set(.ready) }
+        bubble.model.onCopy = { [weak self] in
+            guard let self, let text = self.bubble.model.last else { return }
+            Paster.copy(text)
+            self.bubble.set(.copied)
+        }
         bubble.model.onStopMeeting = { [weak self] in self?.stopMeeting() }
         fn.onAction = { [weak self] action in
             guard let self else { return }
@@ -111,8 +117,14 @@ final class Voice {
                 self.bubble.set(.nothing)
             } else {
                 let clean = await Bridge.shared.cleanup(raw)
-                await MainActor.run { Paster.paste(clean) }
-                self.bubble.set(.ready)
+                let landed = await MainActor.run {
+                    self.bubble.model.last = clean
+                    let ok = Paster.textBoxHasCursor()
+                    Paster.paste(clean)
+                    return ok
+                }
+                Events.log("pasted · text box had the cursor=\(landed.map { $0 ? "yes" : "no" } ?? "app would not say")")
+                self.bubble.set(.message(pasted: landed))
             }
             self.busy = false
         }

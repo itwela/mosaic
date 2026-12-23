@@ -9,7 +9,11 @@ import { pushUndo } from "../store/undo";
 import { restoreTab } from "../store/workspaces";
 import Terminal, { TerminalHandle } from "./Terminal";
 import CommandToolbox from "./CommandToolbox";
+import { TightRule, useTight } from "../lib/tight";
 import "./TerminalPanel.css";
+
+// A tab with room for only a letter or two shows its logo alone.
+const FIT: TightRule[] = [{ box: ".tab-item", text: ".tab-title", enough: 48 }];
 
 interface Props {
   panel: Panel;
@@ -105,13 +109,15 @@ export default function TerminalPanel({ panel, panelIndex, tabMeta, onReorderSta
     }
   }
 
+  const root = useRef<HTMLDivElement>(null);
+  useTight(root, FIT);
   const savedPath = activeTab?.cwd;
   const shortPath = savedPath
     ? savedPath.replace(/^\/Users\/[^/]+/, "~")
     : null;
 
   return (
-    <div className="terminal-panel">
+    <div className="terminal-panel" ref={root}>
       {/* The close button sits outside the scrolling strip, so it always draws and never scrolls away. */}
       <div className="tab-head">
       <div className="tab-bar">
@@ -253,7 +259,7 @@ function TabItem({
   const badge = meta ? agentBadge(meta.agent) : null;
 
   return (
-    <div className={`tab-item tab-status-${status} ${active ? "tab-active" : ""}`} style={{ "--tab-status": STATUS_COLORS[status] } as CSSProperties} title={`${STATUS_LABELS[status]} · double-click to rename`} onClick={onSelect} onDoubleClick={(e) => { e.stopPropagation(); setDraft(tab.title); setEditing(true); }}>
+    <div className={`tab-item tab-status-${status} ${active ? "tab-active" : ""}`} style={{ "--tab-status": STATUS_COLORS[status] } as CSSProperties} title={`${tab.title} · ${STATUS_LABELS[status]} · double-click to rename`} onClick={onSelect} onDoubleClick={(e) => { e.stopPropagation(); setDraft(tab.title); setEditing(true); }}>
       {!badge && <span className="tab-shell-glyph">$</span>}
       {badge && (badge.logo ?
         <img className="tab-agent-logo" src={badge.logo} alt={badge.name} title={badge.name} /> :

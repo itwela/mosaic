@@ -82,12 +82,19 @@ struct RoundButton<Mark: View>: View {
 enum BubbleMode: Equatable {
     case ready, listening, handsFree, writing, nothing
     case meeting(started: Date)
+    /// The words are safe and can be copied. `pasted`: whether a text box had the cursor (nil: the app wouldn't say).
+    case message(pasted: Bool?)
+    case copied
 }
 
 final class BubbleModel: ObservableObject {
     @Published var mode: BubbleMode = .ready
     @Published var levels: [Double] = Array(repeating: 0.1, count: 14)
     @Published var hovering = false
+    /// The last thing you said, kept until you say something else (in memory only).
+    @Published var last: String?
+    var onCopy: (() -> Void)?
+    var onDismiss: (() -> Void)?
     var onCancel: (() -> Void)?
     var onStop: (() -> Void)?
     var onStopMeeting: (() -> Void)?
@@ -154,7 +161,14 @@ struct BubbleView: View {
             case .ready:
                 Pill(height: model.hovering ? 24 : 14) {
                     if model.hovering {
-                        Text("Hold fn to talk").font(.ranade(12)).foregroundStyle(look.ink)
+                        HStack(spacing: 10) {
+                            Text("Hold fn to talk").font(.ranade(12)).foregroundStyle(look.ink)
+                            if model.last != nil {
+                                Button(action: { model.onCopy?() }) {
+                                    Text("Copy last message").font(.ranade(12, bold: true)).foregroundStyle(look.link).frame(height: 24).contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                            }
+                        }
                     } else {
                         HStack(spacing: 4) { ForEach(0..<5, id: \.self) { _ in Circle().fill(look.link).opacity(0.7).frame(width: 4, height: 4) } }
                     }
@@ -173,6 +187,24 @@ struct BubbleView: View {
                 Pill { WritingBars().padding(.horizontal, 8) }
             case .nothing:
                 Pill { Text("Didn’t catch that").font(.ranade(13.5)).foregroundStyle(look.ink).padding(.horizontal, 6) }
+            case .message(let pasted):
+                Pill {
+                    HStack(spacing: 10) {
+                        RoundButton(label: "Close", action: { model.onDismiss?() }) { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(look.ink2) }
+                        Text(pasted == true ? "Pasted" : "Got your message").font(.ranade(13.5)).foregroundStyle(look.ink)
+                        Button(action: { model.onCopy?() }) {
+                            HStack(spacing: 5) {
+                                Image(systemName: "doc.on.doc").font(.system(size: 11, weight: .semibold))
+                                Text("Copy").font(.ranade(13.5, bold: true))
+                            }
+                            .foregroundStyle(pasted == true ? look.ink : .white)
+                            .padding(.horizontal, 12).frame(height: 26)
+                            .background(Capsule().fill(pasted == true ? look.raise : look.main)).contentShape(Capsule())
+                        }.buttonStyle(.plain).accessibilityLabel("Copy your message")
+                    }.padding(.horizontal, -3)
+                }
+            case .copied:
+                Pill { Text("Copied. Paste it anywhere.").font(.ranade(13.5)).foregroundStyle(look.ink).padding(.horizontal, 6) }
             case .meeting(let started):
                 Pill {
                     HStack(spacing: 10) {
@@ -237,12 +269,24 @@ final class Bubble {
             hideNothing?.cancel()
             if mode == .listening || mode == .handsFree { place(); model.levels = Array(repeating: 0.1, count: 14) }
             model.mode = mode
-            if mode == .nothing {
-                let w = DispatchWorkItem { [weak self] in self?.model.mode = .ready }
-                hideNothing = w
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: w)
+            switch mode {
+            case .nothing: rest(after: 2)
+            case .copied: rest(after: 2.5)
+            case .message(pasted: .some(true)): rest(after: 6)
+            case .message(pasted: .none): rest(after: 20)
+            default: break // a message with nowhere to go waits until you copy it, close it or talk again
             }
         }
+    }
+
+    /// Back to the small resting pill, but never out from under the pointer.
+    private func rest(after seconds: TimeInterval) {
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            if self.model.hovering, case .message = self.model.mode { self.rest(after: 2) } else { self.model.mode = .ready }
+        }
+        hideNothing = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: w)
     }
 }
 
@@ -289,13 +333,14 @@ struct CardView: View {
 
 /// `mosaic-voice --looks <file.png>` draws every state of the bubble and both cards, to check a look by eye.
 @MainActor func drawLooks(to path: String) {
-    func bubble(_ m: BubbleMode, hover: Bool = false) -> some View {
-        let model = BubbleModel(); model.mode = m; model.hovering = hover
+    func bubble(_ m: BubbleMode, hover: Bool = false, last: String? = nil) -> some View {
+        let model = BubbleModel(); model.mode = m; model.hovering = hover; model.last = last
         model.levels = [0.1, 0.2, 0.5, 0.9, 0.6, 0.3, 0.7, 1, 0.5, 0.2, 0.4, 0.8, 0.3, 0.15]
         return BubbleView(model: model).frame(width: 320, height: 50)
     }
     let sheet = VStack(spacing: 6) {
         bubble(.ready); bubble(.ready, hover: true); bubble(.listening); bubble(.handsFree); bubble(.writing); bubble(.nothing)
+        bubble(.message(pasted: false)); bubble(.message(pasted: true)); bubble(.copied); bubble(.ready, hover: true, last: "x")
         bubble(.meeting(started: Date().addingTimeInterval(-754)))
         CardView(title: "Zoom is using your mic", line: "Take notes for this meeting?", primary: "Take notes", secondary: "Not now")
         CardView(title: "Notes are ready", line: "Weekly check-in, 42 min", primary: "Open in Mosaic")

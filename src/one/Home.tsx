@@ -12,6 +12,7 @@ import Composer, { AccessPicker, AiPicker, FolderPicker, GroupPicker } from "./C
 import { draft, freshSeed, goTo, habits, isReady, left, loadLeft, projects, ready, usePast, usualFolder } from "./store";
 import { begin } from "./starting";
 import { projectArt, useLooks } from "./photos";
+import { ProjectIcon } from "./ProjectIcon";
 import { teamNeeds, useTeamPulse } from "./team";
 
 type Mode = "ask" | "everyone" | "picture" | "video";
@@ -113,5 +114,5 @@ function Who({ id, on, chosen, onPick }: { id: ProviderId; on: boolean; chosen: 
 export function ProjectTile({ w, i, metas, onOpen }: { w: Workspace; i: number; metas: (TabMeta | undefined)[]; onOpen: () => void }) {
   projects.use(); useLooks();
   const n = (s: string) => metas.filter((m) => m?.status === s).length, need = n("attention"), busy = n("running");
-  return <button className="proj" data-glass={hueOf(i)} style={projectArt(w.id, i)} data-needs={need > 0 || undefined} onClick={onOpen}><b>{turn(w.name)}</b>{need + busy > 0 && <small>{need ? `${need} ${need === 1 ? "needs" : "need"} you` : `${busy} working`}</small>}</button>;
+  return <button className="proj" data-glass={hueOf(i)} style={projectArt(w.id, i)} data-needs={need > 0 || undefined} onClick={onOpen}><b><ProjectIcon id={w.id} i={i} />{turn(w.name)}</b>{need + busy > 0 && <small>{need ? `${need} ${need === 1 ? "needs" : "need"} you` : `${busy} working`}</small>}</button>;
 }

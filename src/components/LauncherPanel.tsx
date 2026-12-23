@@ -8,7 +8,10 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { LaunchItem, Panel } from "../types";
 import { pushUndo } from "../store/undo";
 import { restoreLaunchItem } from "../store/workspaces";
+import { TightRule, useTight } from "../lib/tight";
 import "./LauncherPanel.css";
+
+const FIT: TightRule[] = [{ box: ".launcher-header", text: ".launcher-label, .launcher-btn-primary" }];
 
 interface AppEntry {
   name: string;
@@ -67,6 +70,7 @@ export default function LauncherPanel({ panel, panelIndex, onReorderStart, onUpd
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [actionsId, setActionsId] = useState<string | null>(null);
   const panelRoot = useRef<HTMLDivElement>(null);
+  useTight(panelRoot, FIT);
 
   function focusActionsTrigger() {
     panelRoot.current?.querySelector<HTMLButtonElement>('.launcher-card-more[aria-expanded="true"]')?.focus();
@@ -342,7 +346,8 @@ export default function LauncherPanel({ panel, panelIndex, onReorderStart, onUpd
               className={`launcher-btn-primary ${launching ? "launcher-btn-launching" : ""}`}
               onClick={launchAll}
               disabled={launching}
-              title="Open everything in this launcher"
+              title="Launch: open everything here"
+              aria-label="Launch everything here"
             >
               {launching ? "Launching…" : <><Icon name="play" size={13} /><span className="launcher-launch-label">Launch</span></>}
             </button>

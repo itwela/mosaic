@@ -10,6 +10,7 @@ import ChatView, { setLightbox } from "./one/ChatView";
 import StudioView from "./one/StudioView";
 import TeamView from "./one/TeamView";
 import LibraryView, { Lightbox, openLightbox } from "./one/LibraryView";
+import { ProjectFace } from "./one/ProjectIcon";
 import ProjectView, { ProjectSide } from "./one/ProjectView";
 import SettingsView from "./one/SettingsView";
 import HelpView from "./one/HelpView";
@@ -515,6 +516,7 @@ export default function App() {
             onUpdate={updateWorkspace}
             onToggleScreenshot={() => screenshotToggleRef.current()}
             side={<ProjectSide id={ws.id} side="panes" />}
+            face={<ProjectFace id={ws.id} i={workspaces.indexOf(ws)} />}
           />
         </div>
       ))}

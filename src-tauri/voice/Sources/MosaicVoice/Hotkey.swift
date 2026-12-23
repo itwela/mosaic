@@ -119,6 +119,25 @@ final class FnKey {
 
 /// Puts text where the cursor is: through the clipboard and ⌘V, then restores what was on the clipboard.
 enum Paster {
+    static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// Whether the cursor is somewhere that takes typing. Nil when the app in front won't say.
+    static func textBoxHasCursor() -> Bool? {
+        guard let front = NSWorkspace.shared.frontmostApplication else { return nil }
+        let app = AXUIElementCreateApplication(front.processIdentifier)
+        AXUIElementSetMessagingTimeout(app, 0.5)
+        var found: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &found) == .success,
+              let found, CFGetTypeID(found) == AXUIElementGetTypeID() else { return nil }
+        var role: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(found as! AXUIElement, kAXRoleAttribute as CFString, &role) == .success,
+              let role = role as? String else { return nil }
+        return [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role)
+    }
+
     static func paste(_ text: String) {
         let pb = NSPasteboard.general
         let saved: [NSPasteboardItem] = (pb.pasteboardItems ?? []).map { item in
