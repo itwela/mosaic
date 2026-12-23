@@ -1,8 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════
    The Print Pulled. Mosaic as a woodblock print: the side is the inked
    keyblock, the work lies on the sheet, and under the sheet the carved sea
-   (PrintGround) moves and takes the pressure of the pointer. Hokusai's
-   Prussian blue is the one colour you press; vermilion is the seal, and it
+   (PrintGround) moves and takes the pressure of the pointer. The one
+   colour you press comes from the print on show (lib/prints ink, set by lib/theme); vermilion is the seal, and it
    only ever means "this needs you". Night is the default.
    Words: Cabinet Grotesk (a heavy poster sans) for titles, Ranade for everything you read and press.
    This file loads last and only re-tokens: the layout stays the app's own.
@@ -35,7 +35,7 @@
 /* ── night: the sheet in lamplight, sumi on indigo ─────────────── */
 :root[data-theme="night"] {
   --ink: #eef1f5; --ink-2: #b9c2ce; --ink-3: #939dab;
-  --pane: rgba(17, 21, 28, 0.82); --pane-solid: #151a22; --pane-hover: rgba(27, 33, 43, 0.92);
+  --pane-solid: color-mix(in srgb, var(--paper, #090d15) 55%, #22262d); --pane: color-mix(in srgb, var(--pane-solid) 84%, transparent); --pane-hover: color-mix(in srgb, var(--paper, #090d15) 35%, #2b3038);
   --raise: rgba(226, 234, 248, 0.06); --raise-2: rgba(226, 234, 248, 0.11); --well: rgba(226, 234, 248, 0.045);
   --line: rgba(226, 234, 248, 0.1); --line-2: rgba(226, 234, 248, 0.22);
   --edge: inset 0 0 0 1px rgba(226, 234, 248, 0.09), 0 1rem 2.4rem -1.2rem rgba(0, 0, 0, 0.7);
@@ -46,28 +46,29 @@
   --code: #080a0d; --block: #0a0c10; --block-2: #151920;
 }
 
-/* the AI's own colour no longer paints the app: the press is always Prussian */
+/* the AI's own colour no longer paints the app: the press always comes from the print */
 .one :is(.btn-main, .btn-send), .one .rail-new, .switch-pill, .nav-pill, .tick[data-on], .note, .one .thumb-x { background: var(--main) !important; color: var(--main-ink) !important; }
 .one :is(.btn-main, .btn-send):hover:not(:disabled), .one .rail-new:hover { background: var(--main-hover) !important; }
 .one .rail-new { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0.35rem 0.9rem -0.45rem rgba(10, 20, 40, 0.7) !important; border-radius: var(--round-s); }
 
 /* ── the window: the sheet lies on the carved sea ──────────────── */
-html, body, #root { background: #0b0e13; }
-:root:not([data-theme="night"]), :root:not([data-theme="night"]) :is(body, #root) { background: #eceff3; }
+html, body, #root { background: var(--paper, #0b0e13); }
+:root:not([data-theme="night"]), :root:not([data-theme="night"]) :is(body, #root) { background: var(--paper, #eceff3); }
 :root .app::after { background: none !important; box-shadow: inset 0 0 0 1px var(--line), 0 1.5rem 4rem -1.5rem rgba(0, 0, 0, 0.5) !important; }
 
 /* ── the side is the keyblock: inked wood, light words ─────────── */
 .nav-rail {
   --ink: #eef1f4; --ink-2: #c3cad3; --ink-3: #9aa4b0;
   --raise: rgba(238, 241, 244, 0.07); --raise-2: rgba(238, 241, 244, 0.13); --line: rgba(238, 241, 244, 0.1); --line-2: rgba(238, 241, 244, 0.22);
-  --needs: #ff9a85; --focus: #8fb4ff;
+  --needs: #ff9a85; --focus: var(--link-side, #8fb4ff);
+  --side-ink: color-mix(in srgb, color-mix(in srgb, var(--paper-side, #090d15) 60%, #14171c) 90%, transparent);
   color: var(--ink);
-  background: linear-gradient(rgba(14, 17, 22, 0.9), rgba(14, 17, 22, 0.9)), url("/print/block.webp") center / 46rem auto, var(--block);
+  background: linear-gradient(var(--side-ink), var(--side-ink)), url("/print/block.webp") center / 46rem auto, var(--block);
   border-radius: var(--slab-r) 0 0 var(--slab-r);
   box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.6), inset -2px 0 0 rgba(238, 241, 244, 0.05) !important;
 }
 :root:not([data-theme="night"]) .nav-rail { background: linear-gradient(rgba(27, 31, 37, 0.9), rgba(27, 31, 37, 0.9)), url("/print/block.webp") center / 46rem auto, var(--block); }
-.one.nav-rail .nav-item[aria-current="page"] { background: rgba(238, 241, 244, 0.12); box-shadow: inset 2px 0 0 #8fb4ff; }
+.one.nav-rail .nav-item[aria-current="page"] { background: rgba(238, 241, 244, 0.12); box-shadow: inset 2px 0 0 var(--link-side, #8fb4ff); }
 .nav-rail h2 { font: 600 0.8125rem/1.2 var(--font-body) !important; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3) !important; }
 .rail-photo { border-radius: 0.3rem; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
 .nav-rail .pop { --ink: #10151c; --ink-2: #353f4c; --ink-3: #4f5966; --raise: rgba(20, 30, 48, 0.055); --raise-2: rgba(20, 30, 48, 0.1); --line: rgba(20, 30, 48, 0.12); --needs: #a8321f; }
@@ -146,14 +147,15 @@ html, body, #root { background: #0b0e13; }
 .one .studio-make .huge { font-weight: 800 !important; letter-spacing: -0.022em !important; }
 .one .hero h1 br, .one .studio-make .huge br { display: none; }
 
-/* Home: the sea keeps the bottom of the window; the lists stop above it and scroll inside their space */
-/* Home's lists run down to where the print's art begins (PrintGround sets --print-top), fading out just as they reach it:
-   no open space under them, and no words over the art */
-:root[data-nav="top"] .one .home .home-scroll, :root[data-nav="top"] .home .home-scroll { overflow: hidden; padding-bottom: clamp(4rem, calc(100vh - var(--print-top, 66vh) - 1.25rem), 60vh); }
-:root[data-nav="top"] .home .board { display: flex !important; flex-direction: column; flex-wrap: nowrap !important; flex: 1 1 0 !important; min-height: 0 !important; }
-:root[data-nav="top"] .home .board-stack { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+/* Home is one block (the question, the box, the two lists) and it sits in the MIDDLE of the window, as far from the
+   top as from the bottom. Each list shows five rows and scrolls; the print thins out behind them (data-calm in PrintGround). */
+:root[data-nav="top"] .home .home-scroll { overflow: hidden; padding-block: 1.5rem; gap: 0; }
+:root[data-nav="top"] .home .hero { margin-top: auto; padding-block: 0 1.4rem; }
+:root[data-nav="top"] .home .board { display: flex !important; flex-direction: column; flex-wrap: nowrap !important; flex: 0 1 auto !important; min-height: 0 !important; margin-bottom: auto; }
+:root[data-nav="top"] .home .board-stack { flex: 0 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+:root[data-nav="top"] .home .board-stack > .tile .tile-rows { max-height: 19.5rem; }
 :root[data-nav="top"] .home .board-stack > .tile { min-height: 0 !important; }
-:root[data-nav="top"] .home .board-stack > .tile .tile-rows { flex: 1 1 0 !important; min-height: 0 !important; overflow-y: auto; }
+:root[data-nav="top"] .home .board-stack > .tile .tile-rows { flex: 0 1 auto !important; min-height: 0 !important; overflow-y: auto; }
 
 /* usage limits: the week is always blue, the next five hours always gold, in every dial and bar */
 :root { --limit-week: #2f5fa6; --limit-hour: #b07a12; }
@@ -183,7 +185,7 @@ html, body, #root { background: #0b0e13; }
 /* Pages with little on them hold it in the middle of the page, not stuck to the top over empty space.
    Studio before anything is made: the maker sits in the middle of the sky, the lake below kept clear as on Home.
    Auto margins centre it without ever cutting off the top when the window is short. */
-.one .studio .page-scroll:not(:has(.shots)) { display: flex; flex-direction: column; padding-bottom: clamp(2rem, 10vh, 7rem); }
+.one .studio .page-scroll:not(:has(.shots)) { display: flex; flex-direction: column; padding-bottom: 0; }
 .one .studio .page-scroll:not(:has(.shots)) > .studio-top { margin-block: auto; padding-top: 0; }
 /* An empty Team, Library or project: its note sits in the middle of the page */
 .one .page-scroll:has(> .nothing) { display: flex; flex-direction: column; }
@@ -207,3 +209,9 @@ html, body, #root { background: #0b0e13; }
 /* Studio's question may run wider than the box under it, so it stays on one line on wide windows, and breaks
    evenly (never one word alone) when it must */
 .one .studio-make .huge { width: max-content; max-width: 92cqi; align-self: center; text-wrap: balance; }
+/* Home's small words sit on the picture itself, so they use the stronger grey */
+.one .home .chat-row :is(time, .chat-row-when) { color: var(--ink-2); }
+/* Field notes and the other older pages carry the same title as Studio, Team and Settings */
+:root .page-bar .page-bar-title { font: 800 2.6rem/1.1 var(--font-display) !important; letter-spacing: -0.015em !important; }
+/* Print names sit on one line across a row, however long the dates under them run */
+.one .print-tile { align-content: start; }

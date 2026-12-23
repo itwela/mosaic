@@ -13,7 +13,10 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)],
             // Embedded Info.plist: without the usage descriptions macOS never asks for the mic
             // and silently hands the helper silence.
-            linkerSettings: [.unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist", "-Xlinker", "/Users/itwelaibomu/Desktop/Code/mosaic/src-tauri/voice/Info.plist"])]
+            linkerSettings: [.unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist", "-Xlinker", "/Users/itwelaibomu/Desktop/Code/mosaic/src-tauri/voice/Info.plist",
+                // Ranade, for the bubble and cards (Look.loadFonts in Overlay.swift)
+                "-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__ranade_m", "-Xlinker", "/Users/itwelaibomu/Desktop/Code/mosaic/src-tauri/voice/Fonts/Ranade-Medium.ttf",
+                "-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__ranade_b", "-Xlinker", "/Users/itwelaibomu/Desktop/Code/mosaic/src-tauri/voice/Fonts/Ranade-Bold.ttf"])]
         ),
     ]
 )

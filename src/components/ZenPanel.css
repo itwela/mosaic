@@ -18,12 +18,12 @@
   color: #fff;
   border: 0;
   border-radius: 4px;
-  background: #2f5fa6;
+  background: var(--main, #2f5fa6);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
   cursor: pointer;
 }
 
-.zen-panel-empty button:hover { background: #3a6cb6; }
+.zen-panel-empty button:hover { background: var(--main-hover, #3a6cb6); }
 
 .zen-panel-error {
   max-width: 320px;

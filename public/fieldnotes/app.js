@@ -49,6 +49,7 @@ function fitWidth() {
   document.documentElement.toggleAttribute('data-short', innerHeight / z < 720);
 }
 addEventListener('resize', fitWidth);
+addEventListener('mosaic-scale', () => setZoom(zoomLevel, false));
 
 async function setZoom(level, persist = true) {
   zoomLevel = Math.min(1.6, Math.max(0.7, Math.round(level * 10) / 10));
@@ -66,9 +67,8 @@ async function setZoom(level, persist = true) {
   } catch (err) {
     console.debug('Tauri webview setZoom error:', err);
   }
-  // The text is larger to begin with now, so each step up adds a little less.
-  // Someone who had zoomed in keeps the size they were reading at.
-  document.documentElement.style.zoom = webviewZoomed ? '' : String(zoomLevel > 1 ? 1 + (zoomLevel - 1) * 0.6 : zoomLevel);
+  // 100% is the size of the rest of Mosaic, which follows its window (mosaic-bridge.js).
+  document.documentElement.style.zoom = webviewZoomed ? '' : String(+(zoomLevel * (window.__mosaicScale?.() || 1)).toFixed(3));
   fitWidth();
 
   if (persist && state) {

@@ -4,7 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import PrintGround from "../one/PrintGround";
 import { Mark } from "../one/bits";
-import { useTheme } from "../lib/theme";
+import { usePrint, useTheme } from "../lib/theme";
 import Connections from "../one/Connections";
 import { G } from "../one/bits";
 import { isReady, ready } from "../one/store";
@@ -24,7 +24,7 @@ const steps = [
 const VOICE = [6, 7, 8] as const;
 const VOICE_KIND = ["microphone", "accessibility", "systemAudio"];
 export default function FirstRun({ onDone, rechecking = false }: { onDone: (skipped: boolean) => void; rechecking?: boolean }) {
-  const night = useTheme() === "night";
+  const night = useTheme() === "night", print = usePrint();
   const fixture = import.meta.env.DEV && (window as Window & { __MOSAIC_PREVIEW__?: boolean }).__MOSAIC_PREVIEW__ ? new URLSearchParams(location.search).get("setup") : null;
   const [done, setDone] = useState<boolean[]>([fixture === "done" || fixture === "progress", false, !!localStorage.getItem("mosaic-screenshot-folder"), false, false, false, false, false, false]);
   const [busy, setBusy] = useState(false);
@@ -106,12 +106,12 @@ export default function FirstRun({ onDone, rechecking = false }: { onDone: (skip
     } catch (e) { setError(String(e)); }
     finally { lock.current = false; setBusy(false); }
   }
-  if (stage === "ais") return <div className="first-run"><PrintGround night={night} /><section className="one setup-ais" aria-label="Connect your AIs">
+  if (stage === "ais") return <div className="first-run"><PrintGround night={night} print={print} /><section className="one setup-ais" aria-label="Connect your AIs">
     <Mark s={52} /><h1>Welcome to Mosaic</h1><p>Every AI you use, in one place. Sign in to at least one to start. Use an account you already have.</p>
     <Connections /><div className="sheet-do"><p>You can add the others later in Settings.</p><button className={anyReady ? "btn btn-main" : "btn btn-quiet"} onClick={() => setStage("allow")}>{anyReady ? "Next" : "Skip for now"}</button></div>
   </section></div>;
   const waits = (i: number) => (i === 1 && diskWaiting) || (i === 6 && micWaiting) || (i === 7 && keyWaiting);
-  return <div className="first-run"><PrintGround night={night} /><section className="one setup-ais setup-allow" aria-label="Set up Mosaic">
+  return <div className="first-run"><PrintGround night={night} print={print} /><section className="one setup-ais setup-allow" aria-label="Set up Mosaic">
     <Mark s={52} />
     <h1>{rechecking ? "One quick check" : "What may Mosaic do?"}</h1>
     <p>{rechecking ? "macOS needs you to confirm folder access again after this update. Your terminals reopen afterward." : "Only the first one is needed. Turn on the rest now or later in Settings."}</p>

@@ -1,20 +1,57 @@
 import AppKit
 import SwiftUI
+import MachO
 
-// Colours from the Mosaic "Lit glass" tokens (figcraft-work/mosaic/glass2/tokens.css).
-enum Glass {
-    static let lead = Color(hex: 0x0B0A09)
-    static let smoke = Color(hex: 0x0E0B09)
-    static let sheet = Color(hex: 0x16110E)
-    static let edge = Color(hex: 0x3A3028)
-    static let cream = Color(hex: 0xF4EEE4)
-    static let dim = Color(hex: 0xC4BAAB)
-    static let faint = Color(hex: 0x5E564C)
-    static let opal = (Color(hex: 0xF6F3EB), Color(hex: 0xB9B4A8))
-    static let amber = (Color(hex: 0xFFCB62), Color(hex: 0xCC7410))
-    static let ruby = (Color(hex: 0xF4606A), Color(hex: 0xA81E2A))
-    static let teal = (Color(hex: 0x5AD3C8), Color(hex: 0x14787A))
-    static let cobalt = (Color(hex: 0x79A6F8), Color(hex: 0x2450B0))
+/// The look of everything Voice floats over the screen. Mosaic sends its colours (the `look` command) whenever
+/// the print or the theme changes, so the bubble and the cards always match the window. The last look is kept
+/// for the next start. Colours arrive as in src/lib/prints.ts: press, link, paper.
+final class Look: ObservableObject {
+    static let shared = Look()
+    @Published private(set) var press: UInt32 = 0x2F5FA6
+    @Published private(set) var linkHex: UInt32 = 0x94B6EE
+    @Published private(set) var paper: UInt32 = 0x090D15
+    @Published private(set) var night = true
+
+    var main: Color { Color(hex: press) }                                  // what you press
+    var link: Color { Color(hex: linkHex) }                                // live marks: the voice bars, links
+    var pane: Color { night ? Color(hex: Look.mix(paper, 0x22262D, 0.45)) : Color(hex: 0xF9FAFB) }
+    var raise: Color { night ? Color(hex: Look.mix(paper, 0x4A505A, 0.5)) : Color(hex: 0xE4E8ED) }
+    var line: Color { night ? Color(hex: 0xE2EAF8).opacity(0.16) : Color(hex: 0x141E30).opacity(0.16) }
+    var ink: Color { Color(hex: night ? 0xEEF1F5 : 0x10151C) }
+    var ink2: Color { Color(hex: night ? 0xB9C2CE : 0x353F4C) }
+
+    static func mix(_ a: UInt32, _ b: UInt32, _ t: Double) -> UInt32 {
+        [16, 8, 0].reduce(UInt32(0)) { out, k in
+            let x = Double((a >> UInt32(k)) & 0xFF), y = Double((b >> UInt32(k)) & 0xFF)
+            return out | (UInt32((x + (y - x) * t).rounded()) << UInt32(k))
+        }
+    }
+
+    private init() {
+        Look.loadFonts()
+        if let kept = UserDefaults.standard.dictionary(forKey: "look") { set(kept, keep: false) }
+    }
+
+    func set(_ o: [String: Any], keep: Bool = true) {
+        func hex(_ k: String) -> UInt32? { (o[k] as? String).flatMap { UInt32($0.replacingOccurrences(of: "#", with: ""), radix: 16) } }
+        guard let m = hex("press"), let l = hex("link"), let p = hex("paper"), let n = o["night"] as? Bool else { return }
+        press = m; linkHex = l; paper = p; night = n
+        if keep { UserDefaults.standard.set(["press": o["press"]!, "link": o["link"]!, "paper": o["paper"]!, "night": n], forKey: "look") }
+    }
+
+    /// Ranade, the app's reading face, travels inside the helper (see Package.swift).
+    private static func loadFonts() {
+        for name in ["__ranade_m", "__ranade_b"] {
+            var size: UInt = 0
+            guard let at = getsectiondata(#dsohandle.assumingMemoryBound(to: mach_header_64.self), "__TEXT", name, &size),
+                  let data = CGDataProvider(data: Data(bytes: at, count: Int(size)) as CFData), let font = CGFont(data) else { continue }
+            CTFontManagerRegisterGraphicsFont(font, nil)
+        }
+    }
+}
+
+extension Font {
+    static func ranade(_ size: CGFloat, bold: Bool = false) -> Font { .custom(bold ? "Ranade-Bold" : "Ranade-Medium", fixedSize: size) }
 }
 
 extension Color {
@@ -23,13 +60,22 @@ extension Color {
     }
 }
 
-struct GlassTile: View {
-    var colors: (Color, Color)
-    var lit: Double
+/// The small round "on" mark.
+struct Dot: View {
+    var color: Color
+    var body: some View { Circle().fill(color).frame(width: 9, height: 9) }
+}
+
+/// A small round button inside the bubble.
+struct RoundButton<Mark: View>: View {
+    @ObservedObject private var look = Look.shared
+    var fill: Color?
+    var label: String
+    var action: () -> Void
+    @ViewBuilder var mark: () -> Mark
     var body: some View {
-        RoundedRectangle(cornerRadius: 2, style: .continuous)
-            .fill(LinearGradient(colors: [colors.0, colors.1], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .opacity(0.25 + 0.75 * lit)
+        Button(action: action) { mark().frame(width: 24, height: 24).background(Circle().fill(fill ?? look.raise)).contentShape(Circle()) }
+            .buttonStyle(.plain).accessibilityLabel(label)
     }
 }
 
@@ -55,45 +101,44 @@ final class BubbleModel: ObservableObject {
 }
 
 struct Pill<Content: View>: View {
-    var content: Content
-    init(@ViewBuilder _ c: () -> Content) { content = c() }
+    @ObservedObject private var look = Look.shared
+    var height: CGFloat = 38
+    @ViewBuilder var content: () -> Content
     var body: some View {
-        content
+        content()
             .padding(.horizontal, 10)
-            .frame(height: 36)
-            .background(Capsule().fill(Glass.smoke))
-            .overlay(Capsule().strokeBorder(Glass.edge, lineWidth: 1))
-            .padding(2)
-            .background(Capsule().fill(Glass.lead))
+            .frame(height: height)
+            .background(Capsule().fill(look.pane))
+            .overlay(Capsule().strokeBorder(look.line, lineWidth: 1))
+            .padding(4)
     }
 }
 
-struct VoiceTiles: View {
+/// Your voice as a row of rounded bars.
+struct VoiceBars: View {
+    @ObservedObject private var look = Look.shared
     var levels: [Double]
-    var colors: (Color, Color)
-    var width: CGFloat = 8
-    var spacing: CGFloat = 3.5
     var body: some View {
-        HStack(alignment: .center, spacing: spacing) {
+        HStack(alignment: .center, spacing: 3) {
             ForEach(levels.indices, id: \.self) { i in
-                GlassTile(colors: colors, lit: levels[i])
-                    .frame(width: width, height: 6 + 20 * levels[i])
+                Capsule().fill(look.link).opacity(0.45 + 0.55 * min(1, levels[i] * 1.6)).frame(width: 4, height: 4 + 20 * min(1, levels[i]))
             }
         }
-        .frame(height: 28)
+        .frame(height: 26)
         .animation(.easeOut(duration: 0.08), value: levels)
     }
 }
 
-struct WritingTiles: View {
-    @State private var phase = 0.0
+/// Mosaic is writing it down: a light passes along the bars.
+struct WritingBars: View {
+    @ObservedObject private var look = Look.shared
     var body: some View {
         TimelineView(.animation) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 ForEach(0..<8, id: \.self) { i in
                     let d = abs(Double(i) - (sin(t * 2.4) * 0.5 + 0.5) * 7)
-                    GlassTile(colors: Glass.amber, lit: max(0.2, 1 - d / 3.5)).frame(width: 8, height: 10)
+                    Circle().fill(look.link).opacity(max(0.25, 1 - d / 3.5)).frame(width: 6, height: 6)
                 }
             }
         }
@@ -102,61 +147,44 @@ struct WritingTiles: View {
 
 struct BubbleView: View {
     @ObservedObject var model: BubbleModel
+    @ObservedObject private var look = Look.shared
     var body: some View {
         Group {
             switch model.mode {
             case .ready:
-                HStack(spacing: 2.5) {
+                Pill(height: model.hovering ? 24 : 14) {
                     if model.hovering {
-                        Text("hold fn").font(.custom("DM Sans", size: 11)).foregroundStyle(Glass.dim)
+                        Text("Hold fn to talk").font(.ranade(12)).foregroundStyle(look.ink)
                     } else {
-                        ForEach(0..<6, id: \.self) { _ in GlassTile(colors: Glass.opal, lit: 0.35).frame(width: 5, height: 6) }
+                        HStack(spacing: 4) { ForEach(0..<5, id: \.self) { _ in Circle().fill(look.link).opacity(0.7).frame(width: 4, height: 4) } }
                     }
                 }
-                .padding(.horizontal, 10).frame(height: 14 + (model.hovering ? 8 : 0))
-                .background(Capsule().fill(Glass.smoke)).overlay(Capsule().strokeBorder(Glass.edge, lineWidth: 1))
-                .padding(2).background(Capsule().fill(Glass.lead))
             case .listening:
-                Pill { VoiceTiles(levels: model.levels, colors: Glass.opal).padding(.horizontal, 8) }
+                Pill { VoiceBars(levels: model.levels).padding(.horizontal, 8) }
             case .handsFree:
                 Pill {
                     HStack(spacing: 10) {
-                        Button { model.onCancel?() } label: {
-                            Text("✕").font(.system(size: 12)).foregroundStyle(Glass.dim)
-                                .frame(width: 24, height: 24).background(Circle().fill(Color(hex: 0x241C17)))
-                        }.buttonStyle(.plain)
-                        VoiceTiles(levels: Array(model.levels.suffix(13)), colors: Glass.amber, width: 9, spacing: 4)
-                        Button { model.onStop?() } label: {
-                            RoundedRectangle(cornerRadius: 1.5).fill(Glass.cream).frame(width: 8, height: 8)
-                                .frame(width: 24, height: 24)
-                                .background(Circle().fill(LinearGradient(colors: [Glass.ruby.0, Glass.ruby.1], startPoint: .topLeading, endPoint: .bottomTrailing)))
-                        }.buttonStyle(.plain)
+                        RoundButton(label: "Cancel", action: { model.onCancel?() }) { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(look.ink2) }
+                        VoiceBars(levels: model.levels)
+                        RoundButton(fill: look.main, label: "Finish", action: { model.onStop?() }) { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
                     }
                 }
             case .writing:
-                Pill { WritingTiles().padding(.horizontal, 6) }
+                Pill { WritingBars().padding(.horizontal, 8) }
             case .nothing:
-                Pill {
-                    HStack(spacing: 10) {
-                        GlassTile(colors: Glass.ruby, lit: 1).frame(width: 14, height: 14)
-                        Text("Didn’t catch that").font(.custom("DM Sans", size: 13)).foregroundStyle(Glass.cream)
-                    }.padding(.horizontal, 4)
-                }
+                Pill { Text("Didn’t catch that").font(.ranade(13.5)).foregroundStyle(look.ink).padding(.horizontal, 6) }
             case .meeting(let started):
                 Pill {
                     HStack(spacing: 10) {
-                        GlassTile(colors: Glass.ruby, lit: 1).frame(width: 14, height: 14)
+                        Dot(color: look.link)
                         TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                            let s = Int(ctx.date.timeIntervalSince(started))
-                            Text("Taking notes · \(s / 60):\(String(format: "%02d", s % 60))")
-                                .font(.custom("DM Sans", size: 13)).foregroundStyle(Glass.cream).monospacedDigit()
+                            let s = max(0, Int(ctx.date.timeIntervalSince(started)))
+                            Text("Taking notes  \(s / 60):\(String(format: "%02d", s % 60))")
+                                .font(.ranade(13.5)).foregroundStyle(look.ink).monospacedDigit()
                         }
-                        VoiceTiles(levels: Array(model.levels.suffix(5)), colors: Glass.opal, width: 6, spacing: 3)
-                        Button { model.onStopMeeting?() } label: {
-                            RoundedRectangle(cornerRadius: 1.5).fill(Glass.dim).frame(width: 8, height: 8)
-                                .frame(width: 24, height: 24).background(Circle().fill(Color(hex: 0x241C17)))
-                        }.buttonStyle(.plain)
-                    }.padding(.horizontal, 4)
+                        VoiceBars(levels: Array(model.levels.suffix(5)))
+                        RoundButton(label: "Stop taking notes", action: { model.onStopMeeting?() }) { RoundedRectangle(cornerRadius: 2).fill(look.ink).frame(width: 8, height: 8) }
+                    }.padding(.leading, 4)
                 }
             }
         }
@@ -221,55 +249,60 @@ final class Bubble {
 // MARK: - Meeting cards (top right)
 
 struct CardView: View {
-    var tile: (Color, Color)
+    @ObservedObject private var look = Look.shared
     var title: String
     var line: String
-    var primary: String?
+    var primary: String
     var secondary: String?
-    var link: String?
     var onPrimary: () -> Void = {}
     var onSecondary: () -> Void = {}
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            GlassTile(colors: tile, lit: 1).frame(width: 18, height: 18).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.custom("DM Sans", size: 14).weight(.semibold)).foregroundStyle(Glass.cream)
-                Text(line).font(.custom("DM Sans", size: 13)).foregroundStyle(Glass.dim).lineLimit(1)
-                if let link {
-                    Button(action: onPrimary) { Text(link).font(.custom("DM Sans", size: 13).weight(.medium)).foregroundStyle(Glass.cobalt.0) }
-                        .buttonStyle(.plain).padding(.top, 4)
-                }
-                if primary != nil || secondary != nil {
-                    HStack(spacing: 8) {
-                        if let primary {
-                            Button(action: onPrimary) {
-                                Text(primary).font(.custom("DM Sans", size: 13).weight(.semibold)).foregroundStyle(Glass.lead)
-                                    .padding(.horizontal, 14).frame(height: 30)
-                                    .background(RoundedRectangle(cornerRadius: 4).fill(LinearGradient(colors: [Glass.opal.0, Glass.opal.1], startPoint: .topLeading, endPoint: .bottomTrailing)))
-                            }.buttonStyle(.plain)
-                        }
-                        if let secondary {
-                            Button(action: onSecondary) {
-                                Text(secondary).font(.custom("DM Sans", size: 13)).foregroundStyle(Glass.dim)
-                                    .padding(.horizontal, 14).frame(height: 30)
-                                    .background(RoundedRectangle(cornerRadius: 4).fill(Color(hex: 0x1E1813)))
-                                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Glass.edge))
-                            }.buttonStyle(.plain)
-                        }
-                    }.padding(.top, 10)
-                }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: 10) {
+                Text(title).font(.ranade(15, bold: true)).foregroundStyle(look.ink).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                RoundButton(fill: .clear, label: "Close", action: onSecondary) { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundStyle(look.ink2) }
+                    .padding(.top, -3).padding(.trailing, -6)
             }
-            Spacer(minLength: 0)
-            Button(action: onSecondary) { Text("✕").font(.system(size: 12)).foregroundStyle(Glass.faint) }.buttonStyle(.plain)
+            Text(line).font(.ranade(13.5)).foregroundStyle(look.ink2).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button(action: onPrimary) {
+                    Text(primary).font(.ranade(13.5, bold: true)).foregroundStyle(.white)
+                        .padding(.horizontal, 14).frame(height: 32).background(RoundedRectangle(cornerRadius: 9).fill(look.main))
+                }.buttonStyle(.plain)
+                if let secondary {
+                    Button(action: onSecondary) {
+                        Text(secondary).font(.ranade(13.5)).foregroundStyle(look.ink)
+                            .padding(.horizontal, 14).frame(height: 32).background(RoundedRectangle(cornerRadius: 9).fill(look.raise))
+                    }.buttonStyle(.plain)
+                }
+            }.padding(.top, 10)
         }
         .padding(18)
-        .frame(width: 360, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Glass.sheet))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Glass.edge))
+        .frame(width: 340, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(look.pane))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(look.line))
         .padding(3)
-        .background(RoundedRectangle(cornerRadius: 9).fill(Glass.lead))
         .fixedSize()
     }
+}
+
+/// `mosaic-voice --looks <file.png>` draws every state of the bubble and both cards, to check a look by eye.
+@MainActor func drawLooks(to path: String) {
+    func bubble(_ m: BubbleMode, hover: Bool = false) -> some View {
+        let model = BubbleModel(); model.mode = m; model.hovering = hover
+        model.levels = [0.1, 0.2, 0.5, 0.9, 0.6, 0.3, 0.7, 1, 0.5, 0.2, 0.4, 0.8, 0.3, 0.15]
+        return BubbleView(model: model).frame(width: 320, height: 50)
+    }
+    let sheet = VStack(spacing: 6) {
+        bubble(.ready); bubble(.ready, hover: true); bubble(.listening); bubble(.handsFree); bubble(.writing); bubble(.nothing)
+        bubble(.meeting(started: Date().addingTimeInterval(-754)))
+        CardView(title: "Zoom is using your mic", line: "Take notes for this meeting?", primary: "Take notes", secondary: "Not now")
+        CardView(title: "Notes are ready", line: "Weekly check-in, 42 min", primary: "Open in Mosaic")
+    }.padding(20).background(Color(hex: 0x7C8794))
+    let r = ImageRenderer(content: sheet); r.scale = 2
+    guard let cg = r.cgImage else { return }
+    try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
 }
 
 final class Card {

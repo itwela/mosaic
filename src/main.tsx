@@ -6,7 +6,7 @@ import { Mark } from "./one/bits";
 import "./components/Boot.css";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import { applyTheme, getTheme } from "./lib/theme";
+import { applyTheme, getPrint, getTheme } from "./lib/theme";
 import { hasCurrentSetup, SETUP_RECEIPT_KEY, SetupReceipt } from "./lib/setupIdentity";
 
 applyTheme();
@@ -64,7 +64,7 @@ function MosaicRoot() {
   }
 
   if (checking || error) return <div className="boot" role="status" aria-live="polite">
-    <PrintGround night={getTheme() === "night"} working />
+    <PrintGround night={getTheme() === "night"} print={getPrint()} working />
     <div className="boot-mark">
       <Mark s={96} />
       <div className="boot-word">mosaic</div>

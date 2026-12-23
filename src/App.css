@@ -13,8 +13,8 @@
   --cream:     #eef1f5;
   --cream-dim: #b9c2ce;
   --muted:     #939dab;
-  --accent:    #94b6ee;
-  --accent-dk: #2f5fa6;
+  --accent:    var(--link, #94b6ee);
+  --accent-dk: var(--main, #2f5fa6);
   --border:    #262e3a;
   --red:       #d2432c;
 

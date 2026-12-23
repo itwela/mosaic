@@ -99,8 +99,8 @@
 
 /* The Print Pulled: the same tokens as Mosaic around it. Cool washi by day, sumi on indigo by night,
    Prussian blue for what you press, vermilion only for trouble. */
-:root[data-theme] { background: #f7f9fa; --ink: #10151c; --muted: #353f4c; --dim: #4f5966; --line: rgba(20, 30, 48, 0.12); --pane: #f7f9fa; --raise: #eceff3; --raise-2: #e0e5eb; --main: #23487f; --main-ink: #fff; --good: #1f6b3e; --bad: #a8321f; --busy: #23487f; }
-:root[data-theme="night"] { background: #151a22; --ink: #eef1f5; --muted: #b9c2ce; --dim: #939dab; --line: rgba(226, 234, 248, 0.1); --pane: #151a22; --raise: #1c222c; --raise-2: #262e3a; --main: #2f5fa6; --main-ink: #fff; --good: #5ccf95; --bad: #ff9a85; --busy: #94b6ee; }
+:root[data-theme] { background: #f7f9fa; --ink: #10151c; --muted: #353f4c; --dim: #4f5966; --line: rgba(20, 30, 48, 0.12); --pane: #f7f9fa; --raise: #eceff3; --raise-2: #e0e5eb; --main: var(--print-main, #23487f); --main-ink: #fff; --good: #1f6b3e; --bad: #a8321f; --busy: var(--print-link, #23487f); }
+:root[data-theme="night"] { background: var(--pane); --ink: #eef1f5; --muted: #b9c2ce; --dim: #939dab; --line: rgba(226, 234, 248, 0.1); --pane: color-mix(in srgb, var(--print-paper, #090d15) 55%, #22262d); --raise: color-mix(in srgb, var(--pane) 94%, #fff); --raise-2: color-mix(in srgb, var(--pane) 87%, #fff); --main: var(--print-main, #2f5fa6); --main-ink: #fff; --good: #5ccf95; --bad: #ff9a85; --busy: var(--print-link, #94b6ee); }
 :root[data-theme] .masthead h1, :root[data-theme] .list-heading h2, :root[data-theme] .dialog-head strong { letter-spacing: -0.005em; }
 :root[data-theme] :is(.shell, .top-shell, .workstream, .search input, .text-input, .note-dialog textarea) { border-radius: 9px; }
 /* every control and label in Ranade, even where the old sheets set Inter, DM Sans or Jomhuria */
@@ -134,3 +134,20 @@
 :root:is([data-cramped], [data-short]) .shell { overflow-y: auto; }
 :root:is([data-cramped], [data-short]) .top-shell { position: static; }
 :root:is([data-cramped], [data-short]) .list { flex: none; overflow: visible; }
+
+/* The same scale as the rest of Mosaic: its rows, buttons and titles, not a size up from them (Itwela, Dec 23 2026) */
+:root[data-theme] :is(.button, .filter-cycle, .client-add-btn, .add-task-btn, .zoom-button, .zoom-level, .file-menu summary, .detail-trigger, .note-trigger, .evidence-trigger, .status-button, .client-menu-button, .client-select, .search input, .text-input, textarea, .file-menu-item, .client-menu-item) { font-size: 13.5px; }
+:root[data-theme] :is(.toolbar .button, .filter-cycle, .zoom-button, .zoom-level, .client-add-btn, .client-menu-button, .search input, .file-menu summary) { height: 34px; min-height: 34px; border-radius: 9px; }
+:root[data-theme] .zoom-controls { height: 34px; } :root[data-theme] .zoom-button { width: 30px; } :root[data-theme] .search span { top: 6px; }
+:root[data-theme] .masthead { min-height: 46px; }
+:root[data-theme] .tab { min-height: 38px; padding: 6px 12px; border-radius: 9px; font-size: 13.5px; }
+:root[data-theme] :is(.tab-badge, .group-progress) { font-size: 12px; border-radius: 6px; padding: 2px 7px; }
+:root[data-theme] :is(.summary-stats, .summary-stats strong, .count, .client-label, .save-state, .eyebrow, .note-preview, footer) { font-size: 13px; }
+:root[data-theme] .progress { height: 6px; }
+:root[data-theme] .list-heading { min-height: 48px; } :root[data-theme] .list-heading h2 { font-size: 22px; }
+:root[data-theme] .workstream, :root[data-theme] .workstream[data-complete="true"] { margin-bottom: 6px; border-radius: 10px; }
+:root[data-theme] .workstream > summary, :root[data-theme] .workstream[data-complete="true"] > summary { min-height: 42px; padding: 5px 14px; }
+:root[data-theme] .group-title { font-size: 15px; letter-spacing: -0.005em; } :root[data-theme] .group-number { font-size: 13px; }
+:root[data-theme] .item, :root[data-theme] .item[data-status] { border-radius: 9px; } :root[data-theme] .item-title { font-size: 14px; }
+/* The header and list reach both edges, with the same margin left and right */
+:root[data-theme] :is(.top-shell, .list) { max-width: none; }

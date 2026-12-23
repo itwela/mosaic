@@ -13,9 +13,22 @@
 
   // Follow Mosaic's theme (Settings > Theme), live.
   const root = window.parent.document.documentElement;
-  const mirrorTheme = () => { document.documentElement.dataset.theme = root.dataset.theme || 'day'; };
+  // The colour of the print on show comes along too (lib/theme.ts sets it on the window), so the buttons match.
+  const mirrorTheme = () => {
+    const mine = document.documentElement;
+    mine.dataset.theme = root.dataset.theme || 'day';
+    for (const name of ['--main', '--main-hover', '--link', '--paper']) {
+      const v = root.style.getPropertyValue(name);
+      if (v) mine.style.setProperty(`--print${name.slice(1)}`, v);
+    }
+  };
   mirrorTheme();
-  new MutationObserver(mirrorTheme).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  new MutationObserver(mirrorTheme).observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-print', 'style'] });
+
+  // Mosaic grows with its window (one rem). Field notes is drawn in px for a 15px rem, so it takes the same step
+  // up, and 100% here is the size of everything else in Mosaic.
+  window.__mosaicScale = () => (parseFloat(window.parent.getComputedStyle(root).fontSize) || 15) / 15;
+  window.parent.addEventListener('resize', () => window.dispatchEvent(new Event('mosaic-scale')));
 
   // Every open copy shares one data file, but each keeps its own view
   // (client, list, zoom, sort) so panes can sit on different clients.
@@ -24,6 +37,12 @@
   const readView = () => {
     try { return JSON.parse(localStorage.getItem(viewKey) || '{}'); } catch { return {}; }
   };
+  // Sizes changed on Dec 23 2026 to match the rest of Mosaic. A zoom saved before then was set against the old,
+  // larger sizes, so it goes back to 100% once.
+  if (!localStorage.getItem(`fieldnotes-size-2-${pane}`)) {
+    localStorage.setItem(viewKey, JSON.stringify({ ...readView(), zoom: 1 }));
+    localStorage.setItem(`fieldnotes-size-2-${pane}`, '1');
+  }
   // A new pane starts at 100% rather than inheriting the main page's zoom.
   const paneDefaults = pane === 'main' ? {} : { zoom: 1 };
   const withOwnView = (data) => ({ ...data, _settings: { ...(data?._settings || {}), ...paneDefaults, ...readView() } });

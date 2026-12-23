@@ -72,7 +72,7 @@ export default function Home({ workspaces, tabMeta, onOpenProject }: { workspace
       {list && !on.length ? <button className="callout" onClick={() => goTo({ at: "settings" })}><span className="marks">{PROVIDERS.slice(0, 3).map((p) => <AiMark key={p.id} ai={p.id} size={44} />)}</span><span className="row-text"><b>Connect your first AI</b><small>Sign in with an account you already have. It takes about a minute.</small></span><G n="right" /></button>
         : <section className="who meters" role="radiogroup" aria-label="Who answers, and how much of each plan is left">{PROVIDERS.map((p) => <Who key={p.id} id={p.id} on={on.includes(p.id)} chosen={p.id === ai} onPick={() => choose(p.id)} />)}</section>}
 
-      <div className="board">
+      <div className="board" data-calm>
         <div className="board-stack">
         {needRows.length > 0 && <section className="tile tile-needs"><header><h2>Needs you</h2><span className="tile-count"><Roll n={needRows.length} /></span></header><div className="tile-rows">{needRows}</div></section>}
         {recent.length > 0 && <section className="tile tile-chats"><header><h2>{busy.length + running.length ? "Working now" : "Carry on"}</h2></header><div className="tile-rows">{recent}</div></section>}

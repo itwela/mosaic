@@ -1,9 +1,10 @@
 // Day and Night, or whichever the computer is using. The wall behind the
 // window follows who you are with, unless you pick a picture for it.
 // The Fieldnotes iframes mirror data-theme from their parent.
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { LIGHTS, type LightId } from "../one/lights";
-import { PRINTS, printFor, type PrintId } from "./prints";
+import { PRINT, PRINTS, printFor, type PrintId } from "./prints";
 
 export type ThemeId = "day" | "night";
 export type ThemeChoice = ThemeId | "auto";
@@ -26,7 +27,15 @@ const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } cat
 const sub = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
 export const getTheme = (): ThemeId => (choice === "auto" ? (dark.matches ? "night" : "day") : choice);
-export function applyTheme() { const d = document.documentElement.dataset; d.theme = getTheme(); d.print = getPrint(); subs.forEach((f) => f()); }
+export function applyTheme() { const d = document.documentElement.dataset; d.theme = getTheme(); d.print = getPrint(); paint(); subs.forEach((f) => f()); }
+// The app's own colour comes from the print on show: its buttons, links and marks, and the tint of its panes.
+// The side stays dark by day too, so its marks always use the night colour. Field notes copies these (mosaic-bridge.js).
+function paint() {
+  const { ink } = PRINT[getPrint()], now = ink[getTheme()], st = document.documentElement.style;
+  for (const [k, v] of [["--main", now.press], ["--main-hover", now.hover], ["--link", now.link], ["--focus", now.link], ["--paper", now.paper], ["--link-side", ink.night.link], ["--paper-side", ink.night.paper]]) st.setProperty(k, v);
+  // the voice bubble floats outside this window, so it is told (there is no bubble in a browser)
+  if (isTauri()) void invoke("voice_look", { press: now.press, link: now.link, paper: now.paper, night: getTheme() === "night" }).catch(() => {});
+}
 export const getPrint = (): PrintId => (print === "auto" ? today : print);
 export function setPrint(p: PrintChoice) { print = p; save(PRINT_KEY, p); applyTheme(); }
 // The calendar moves on by itself: look again every minute, and whenever the window comes back.

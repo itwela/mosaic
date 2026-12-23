@@ -132,7 +132,7 @@ final class Voice {
     // MARK: meetings
 
     private func askAboutMeeting(_ app: String) {
-        card.show(CardView(tile: Glass.cobalt, title: "\(app) is using your mic", line: "Take notes for this meeting?",
+        card.show(CardView(title: "\(app) is using your mic", line: "Take notes for this meeting?",
                            primary: "Take notes", secondary: "Not now",
                            onPrimary: { [weak self] in self?.card.close(); self?.startMeeting(app) },
                            onSecondary: { [weak self] in self?.card.close() }),
@@ -175,8 +175,8 @@ final class Voice {
             Events.send("meeting-transcript", m)
             guard let saved = await Bridge.shared.waitForMeeting(m["id"] as! String) else { return }
             let mins = saved.minutes
-            self?.card.show(CardView(tile: Glass.teal, title: "Notes are ready", line: "\(saved.title) · \(mins) min",
-                                     link: "Open in Mosaic →",
+            self?.card.show(CardView(title: "Notes are ready", line: "\(saved.title), \(mins) min",
+                                     primary: "Open in Mosaic",
                                      onPrimary: { [weak self] in
                                          self?.card.close()
                                          Events.send("open-meeting", ["id": saved.id])
@@ -201,6 +201,7 @@ final class Voice {
                     case "paste": Bridge.shared.answer(id: obj["id"] as? Int ?? -1, text: obj["text"] as? String ?? "")
                     case "meeting-saved": Bridge.shared.meetingSaved(obj)
                     case "perm": Permissions.handle(kind: obj["kind"] as? String ?? "", request: obj["request"] as? Bool ?? false)
+                    case "look": Look.shared.set(obj)
                     case "quit": NSApp.terminate(nil)
                     default: break
                     }
@@ -230,6 +231,16 @@ if args.count >= 3, args[1] == "--transcribe" {
         sem.signal()
     }
     sem.wait(); exit(0)
+}
+
+// Test hook: `mosaic-voice --looks <out.png> [press link paper night|day]` draws the bubble and cards.
+if args.count >= 3, args[1] == "--looks" {
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        if args.count >= 7 { Look.shared.set(["press": args[3], "link": args[4], "paper": args[5], "night": args[6] == "night"], keep: false) }
+        drawLooks(to: args[2])
+    }
+    exit(0)
 }
 
 let app = NSApplication.shared

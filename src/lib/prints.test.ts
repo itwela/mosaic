@@ -65,3 +65,19 @@ test("every print is in the table once", () => {
   assert.equal(new Set(PRINTS.map((p) => p.id)).size, PRINTS.length);
   for (const p of PRINTS) assert.equal(PRINT[p.id], p);
 });
+
+// How strongly two colours stand apart (WCAG)
+const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const apart = (a: string, b: string) => { const [x, y] = [light(a), light(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+
+test("every print's colours can be read: white on its buttons, its links on its paper", () => {
+  for (const p of PRINTS) for (const ed of ["night", "day"] as const) {
+    const i = p.ink[ed];
+    for (const c of [i.press, i.hover]) assert.ok(apart("#ffffff", c) >= 4.5, `${p.id} ${ed} button ${c}: ${apart("#ffffff", c).toFixed(2)}`);
+    assert.ok(apart(i.link, i.paper) >= 4.5, `${p.id} ${ed} link`);
+  }
+});
+
+test("no two prints share a button colour", () => {
+  for (const ed of ["night", "day"] as const) assert.equal(new Set(PRINTS.map((p) => p.ink[ed].press)).size, PRINTS.length);
+});

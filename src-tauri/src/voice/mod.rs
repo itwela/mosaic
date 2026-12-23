@@ -357,6 +357,12 @@ pub fn voice_notes(state: tauri::State<'_, Arc<Voice>>, start: bool) {
     state.send(if start { json!({"cmd": "start-notes"}) } else { json!({"cmd": "stop-notes"}) });
 }
 
+/// The colours of the print on show, for the bubble and cards that float outside the window.
+#[tauri::command]
+pub fn voice_look(state: tauri::State<'_, Arc<Voice>>, press: String, link: String, paper: String, night: bool) {
+    state.send(json!({"cmd": "look", "press": press, "link": link, "paper": paper, "night": night}));
+}
+
 /// Voice permissions for the setup screen: "microphone", "accessibility", "systemAudio".
 /// With `request`, macOS's prompt (or the right Settings page) is shown first.
 #[tauri::command]

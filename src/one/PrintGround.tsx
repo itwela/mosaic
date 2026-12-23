@@ -7,7 +7,7 @@
 // hand passes, and more falls while an AI is working. When the print changes it
 // fades across. On busy pages it sinks back so the words stay clear.
 import { useEffect, useRef } from "react";
-import { PRINT, type Fall, type PrintId } from "../lib/prints";
+import { PRINT, PRINTS, type Fall, type PrintId } from "../lib/prints";
 
 const VERT = `#version 300 es
 in vec2 p; void main(){ gl_Position=vec4(p,0.,1.); }`;
@@ -16,18 +16,17 @@ const TRAIL = 24, DROPS = 4;
 const FALLS: Record<Fall, number> = { snow: 0, petal: 1, firefly: 2, leaf: 3, spark: 4 };
 const FRAG = `#version 300 es
 precision highp float;
-uniform vec2 uRes, uImg; uniform float uLeft,uTime,uCell,uNight,uWork,uQuiet,uReady,uMix,uWater,uFall,uFallAmt,uDensity,uSink;
-uniform vec3 uC1, uC2;
+uniform vec2 uRes, uImg; uniform float uLeft,uTime,uCell,uNight,uWork,uQuiet,uReady,uMix,uWater,uFall,uFallAmt,uDensity,uCalm,uCalmTop,uSoft;
+uniform vec3 uC1, uC2, uPaper;
 uniform sampler2D uDarkA, uLightA, uDarkB, uLightB;
 uniform vec4 uTrail[${TRAIL}]; uniform vec4 uDrop[${DROPS}];
 out vec4 o;
 float h1(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 // the print, carried on past its edges: mirrored at the sides, and above its top the sky goes on, settling into its own colour
 vec3 at(sampler2D tex, vec2 uv){
-  vec2 q=vec2(abs(uv.x),uv.y); q.x=q.x>1.?2.-q.x:q.x;
-  if(uv.y>=0.) return texture(tex,clamp(q,vec2(.001),vec2(.999))).rgb;
-  vec3 m=texture(tex,vec2(clamp(q.x,.001,.999),min(-uv.y,.999))).rgb, b=textureLod(tex,vec2(clamp(q.x,.001,.999),.03),6.).rgb;
-  return mix(m,b,smoothstep(0.,.09,-uv.y));
+  vec2 q=abs(uv); q.x=q.x>1.?2.-q.x:q.x; q=clamp(q,vec2(.001,.008),vec2(.999));
+  vec3 m=texture(tex,q).rgb, b=textureLod(tex,vec2(q.x,.03),6.).rgb;
+  return mix(m,b,1.-smoothstep(-.05,.06,uv.y));
 }
 // what drifts through the print, in three depths, each in its own grid. Returns the colour and how much of it.
 //   0 snow: falls and sways   1 petal: an oval that turns and tumbles   2 firefly: wanders, rises, glows and fades
@@ -72,10 +71,10 @@ void main(){
   for(int i=0;i<${DROPS};i++){ vec4 d=uDrop[i]; if(d.w<=0.) continue; float age=t-d.z; vec2 v=px-d.xy; float r=length(v)+1e-3;
     float x=r-age*uCell*9., w=uCell*(1.4+age*1.2), a=exp(-x*x/(w*w))*exp(-age*.8);
     push+=v/r*a*uCell*2.6; ripple+=v/r*sin(x/w*3.1)*a*uCell*.14; }
-  // the print spans the work area beside the sidebar, centred on it, and sits low: the foot of the reflection
-  // runs off the bottom so the subject stays below the words, and the sky carries on above the sheet
-  float span=uRes.x-uLeft, s=max(span/uImg.x,uRes.y*.85/uImg.y); vec2 sz=uImg*s;
-  vec2 off=vec2(uLeft+(span-sz.x)*.5,uRes.y-sz.y*(.94-uSink));
+  // the print spans the work area beside the sidebar, centred on it, and stands on the foot of the window;
+  // the sky carries on above the sheet
+  float span=uRes.x-uLeft, s=max(span/uImg.x,uRes.y*.76/uImg.y); vec2 sz=uImg*s;
+  vec2 off=vec2(uLeft+(span-sz.x)*.5,uRes.y-sz.y*.97);
   vec2 uv=(px-off)/sz;
   // the lake below the subject: its reflection shimmers row by row, and ripples where the hand passes
   float water=smoothstep(uWater,uWater+.03,uv.y);
@@ -85,14 +84,20 @@ void main(){
   vec3 night=at(uDarkA,uv), day=at(uLightA,uv);
   if(uMix>.001){ night=mix(night,at(uDarkB,uv),uMix); day=mix(day,at(uLightB,uv),uMix); }
   vec3 col=mix(day,night,uNight);
+  // Home: where the lists come down over the treetops, the art thins into its own sky, like mist, and clears below them
+  if(uCalm>0.){ vec2 su=vec2(uv.x,min(uv.y,mix(.34,.14,uNight))); vec3 sky=mix(textureLod(uLightA,su,5.).rgb,textureLod(uDarkA,su,5.).rgb,uNight);
+    if(uMix>.001) sky=mix(sky,mix(textureLod(uLightB,su,5.).rgb,textureLod(uDarkB,su,5.).rgb,uNight),uMix);
+    col=mix(col,sky,(1.-smoothstep(uCalm-uSoft*.35,uCalm+uSoft,px.y))*mix(.72,.7,uNight)*smoothstep(.1,.4,uv.y)*(1.-uQuiet)); }
   // busy pages: the print sinks into the paper so the words stay clear
-  vec3 paper=mix(vec3(.925,.937,.953),vec3(.035,.047,.075),uNight);
+  vec3 paper=uPaper;
   float warm=clamp((col.r-max(col.g,col.b))*2.5,0.,1.);
   col=mix(col,paper,uQuiet*mix(mix(.8,.76,uNight),.9,warm));
   col=mix(paper,col,uReady);
   // what falls, over everything, thinner on busy pages
   vec4 f=drift(px,push,t,uDensity*(1.+.45*uWork));
   float a=clamp(f.a,0.,1.)*mix(1.,.45,uQuiet)*uReady*uFallAmt;
+  // behind the lists it thins right out, so a flake never reads as a full stop
+  if(uCalm>0.) a*=1.-.75*smoothstep(uCalmTop-uSoft*.3,uCalmTop+uSoft*.3,px.y)*(1.-smoothstep(uCalm-uSoft*.6,uCalm,px.y));
   col=mix(col,f.rgb/max(f.a,1e-3),a*mix(.85,.8,uNight));
   col+=(h1(gl_FragCoord.xy+t)-.5)/255.;
   o=vec4(col,1.);
@@ -103,8 +108,12 @@ export default function PrintGround({ night = true, working = false, quiet = fal
   useEffect(() => { g.current = ref.current && build(ref.current, print); g.current?.set(night, working, quiet); return () => { g.current?.stop(); g.current = null; }; }, []);
   useEffect(() => { g.current?.set(night, working, quiet); }, [night, working, quiet]);
   useEffect(() => { g.current?.show(print); }, [print]);
-  return <canvas ref={ref} className="wall print-ground" aria-hidden="true" style={{ background: night ? "#0b0e13" : "#eceff3" }} />;
+  return <canvas ref={ref} className="wall print-ground" aria-hidden="true" style={{ background: PRINT[print].ink[night ? "night" : "day"].paper }} />;
 }
+
+// each print's paper, as the shader wants it
+const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const papers = Object.fromEntries(PRINTS.map((p) => [p.id, { night: rgb(p.ink.night.paper), day: rgb(p.ink.day.paper) }])) as Record<PrintId, { night: number[]; day: number[] }>;
 
 function build(canvas: HTMLCanvasElement, first: PrintId) {
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "low-power" });
@@ -155,8 +164,7 @@ function build(canvas: HTMLCanvasElement, first: PrintId) {
   const scale = () => Math.min(devicePixelRatio || 1, 1.5);
   const size = () => { const d = scale(), w = Math.max(1, Math.round(canvas.clientWidth * d)), h = Math.max(1, Math.round(canvas.clientHeight * d)); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } return d; };
   // where the work area starts, so the print centres on it rather than on the whole window
-  let shownTop = -1;
-  let left = 0; const measure = () => { const st = document.querySelector(".stage"); left = st ? Math.max(0, st.getBoundingClientRect().left) : 0; };
+  let left = 0, calm = 0, calmTop = 0; const measure = () => { const b = document.querySelector("[data-calm]"); const box = b?.getBoundingClientRect(); calm = box?.bottom ?? 0; calmTop = box?.top ?? 0; const st = document.querySelector(".stage"); left = st ? Math.max(0, st.getBoundingClientRect().left) : 0; };
   const draw = () => {
     measure();
     const d = size(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; gl.viewport(0, 0, canvas.width, canvas.height);
@@ -164,16 +172,13 @@ function build(canvas: HTMLCanvasElement, first: PrintId) {
     gl.uniform1f(u("uNight"), dark); gl.uniform1f(u("uWork"), work); gl.uniform1f(u("uQuiet"), hush); gl.uniform1f(u("uReady"), ready); gl.uniform1f(u("uMix"), mix);
     // the water line slides between the two prints; what falls belongs to the nearer one and thins out mid-change
     const a = PRINT[slots[0].print || first], b = PRINT[slots[1].print || first], near = mix < 0.5 ? a : b;
-    gl.uniform1f(u("uWater"), a.water + (b.water - a.water) * mix); gl.uniform1f(u("uSink"), (a.sink ?? 0) + ((b.sink ?? 0) - (a.sink ?? 0)) * mix); gl.uniform1f(u("uFall"), FALLS[near.fall]); gl.uniform1f(u("uFallAmt"), Math.abs(mix * 2 - 1)); gl.uniform1f(u("uDensity"), near.density);
+    gl.uniform1f(u("uWater"), a.water + (b.water - a.water) * mix); gl.uniform1f(u("uCalm"), calm * d); gl.uniform1f(u("uCalmTop"), calmTop * d); gl.uniform1f(u("uSoft"), rem * 4 * d); gl.uniform1f(u("uFall"), FALLS[near.fall]); gl.uniform1f(u("uFallAmt"), Math.abs(mix * 2 - 1)); gl.uniform1f(u("uDensity"), near.density);
     const c = (i: 0 | 1) => near.day[i].map((v, k) => v + (near.night[i][k] - v) * dark);
     gl.uniform3fv(u("uC1"), c(0)); gl.uniform3fv(u("uC2"), c(1));
+    const [pa, pb] = [papers[a.id], papers[b.id]];
+    gl.uniform3fv(u("uPaper"), pa.day.map((_, k) => { const at = (p: typeof pa) => p.day[k] + (p.night[k] - p.day[k]) * dark; return at(pa) + (at(pb) - at(pa)) * mix; }));
     gl.uniform4fv(u("uTrail"), trail); gl.uniform4fv(u("uDrop"), drops);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    // tell the page where the art begins (the same sum as the shader's, in CSS pixels), so lists end above it
-    const cw = canvas.clientWidth, ch = canvas.clientHeight, span = cw - left, k = Math.max(span / img[0], (ch * 0.85) / img[1]), tall = img[1] * k;
-    const sink = (a.sink ?? 0) + ((b.sink ?? 0) - (a.sink ?? 0)) * mix, top = a.top + (b.top - a.top) * mix;
-    const artTop = Math.round(ch - tall * (0.94 - sink) + tall * top);
-    if (artTop !== shownTop) { shownTop = artTop; document.documentElement.style.setProperty("--print-top", `${artTop}px`); }
   };
   const ease = (v: number, to: number, k: number) => { const n = v + (to - v) * k; return Math.abs(to - n) < 0.004 ? to : n; };
   // It moves at a calm 30 frames a second; nothing runs while the window is hidden or motion is turned off.
