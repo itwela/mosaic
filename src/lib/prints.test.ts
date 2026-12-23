@@ -14,22 +14,30 @@ test("seasons follow the calendar months", () => {
   assert.equal(on(2027, 9, 1), "autumn");
   assert.equal(on(2027, 11, 30), "autumn");
   assert.equal(on(2026, 12, 1), "winter");
-  assert.equal(on(2026, 12, 23), "winter");
+  assert.equal(on(2026, 12, 18), "winter");
 });
 
-test("holidays take over on their days, at any hour", () => {
-  assert.equal(on(2026, 12, 24, 0), "christmas");
+test("each holiday hangs for its week", () => {
+  assert.equal(on(2026, 12, 18), "winter");
+  assert.equal(on(2026, 12, 19, 0), "christmas");
+  assert.equal(on(2026, 12, 23), "christmas");
   assert.equal(on(2026, 12, 25, 23), "christmas");
-  assert.equal(on(2026, 12, 26, 0), "winter");
-  assert.equal(on(2026, 12, 31, 0), "newyear");
+  assert.equal(on(2026, 12, 26, 0), "newyear");
+  assert.equal(on(2026, 12, 31), "newyear");
   assert.equal(on(2027, 1, 1, 23), "newyear");
   assert.equal(on(2027, 1, 2), "winter");
-  assert.equal(on(2027, 2, 13), "winter");
+  assert.equal(on(2027, 2, 7), "winter");
+  assert.equal(on(2027, 2, 8), "valentine");
   assert.equal(on(2027, 2, 14), "valentine");
+  assert.equal(on(2027, 2, 15), "winter");
+  assert.equal(on(2027, 6, 27), "summer");
+  assert.equal(on(2027, 6, 28), "july4");
   assert.equal(on(2027, 7, 4), "july4");
   assert.equal(on(2027, 7, 5), "summer");
+  assert.equal(on(2027, 10, 24), "autumn");
+  assert.equal(on(2027, 10, 25), "halloween");
   assert.equal(on(2027, 10, 31), "halloween");
-  assert.equal(on(2027, 10, 30), "autumn");
+  assert.equal(on(2027, 11, 1), "autumn");
 });
 
 test("Thanksgiving is the fourth Thursday of November", () => {
@@ -38,9 +46,19 @@ test("Thanksgiving is the fourth Thursday of November", () => {
   assert.equal(thanksgivingDay(2028), 23);
   assert.equal(thanksgivingDay(2029), 22);
   assert.equal(thanksgivingDay(2030), 28);
+  // Thanksgiving week runs Monday to Sunday around the fourth Thursday (Nov 25, 2027)
+  assert.equal(on(2027, 11, 21), "autumn");
+  assert.equal(on(2027, 11, 22), "thanksgiving");
   assert.equal(on(2027, 11, 25), "thanksgiving");
-  assert.equal(on(2027, 11, 26), "autumn");
+  assert.equal(on(2027, 11, 28), "thanksgiving");
+  assert.equal(on(2027, 11, 29), "autumn");
+  for (let y = 2026; y < 2040; y++) { const t = thanksgivingDay(y); assert.equal(new Date(y, 10, t - 3).getDay(), 1); assert.equal(new Date(y, 10, t + 3).getDay(), 0); }
   for (let y = 2026; y < 2040; y++) assert.equal(new Date(y, 10, thanksgivingDay(y)).getDay(), 4);
+  // 2030: Thanksgiving is November 28, so its week ends on Sunday, December 1
+  assert.equal(on(2030, 11, 25), "thanksgiving");
+  assert.equal(on(2030, 12, 1), "thanksgiving");
+  assert.equal(on(2030, 12, 2), "winter");
+  assert.equal(on(2030, 11, 24), "autumn");
 });
 
 test("every print is in the table once", () => {
