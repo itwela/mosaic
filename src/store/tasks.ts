@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from "uuid";
 import { insertAt, pushUndo } from "./undo";
 
 // Command tasks: a named, ordered list of steps that make up one workflow
-// (e.g. "Publish JobKompass CLI"). Each step is a note plus the command(s) to
+// (e.g. "Publish the website"). Each step is a note plus the command(s) to
 // run. A task can be run top to bottom in a terminal or stepped through by hand.
 
 export interface TaskStep {
@@ -39,18 +39,16 @@ function load(): CommandTask[] {
   return seedTasks();
 }
 
-// First-launch tasks, so the workflows already in use show up without retyping.
+// One small task to start from, so the page shows what a task looks like.
 function seedTasks(): CommandTask[] {
   const step = (note: string, command: string): TaskStep => ({ id: uuidv4(), note, command });
   return [
     {
       id: uuidv4(),
-      name: "Publish JobKompass CLI",
+      name: "Update your AIs",
       steps: [
-        step("Log in to npm as cavemancreative. It'll ask for your password and one-time code.", "npm login"),
-        step("Go to the CLI folder and pull the merged code.", "cd ~/Desktop/Code/jk-wt-actor/cli\ngit pull origin main"),
-        step("Publish. It'll ask for a one-time code again.", "npm publish"),
-        step("Check the new version, then update your own copy.", "npm view jobkompass-cli version\nnpm install -g jobkompass-cli@latest"),
+        step("Get the newest Claude.", "claude update"),
+        step("Get the newest Codex, if you use GPT.", "npm install -g @openai/codex@latest"),
       ],
       runCount: 0,
       createdAt: Date.now(),

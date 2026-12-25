@@ -16,6 +16,7 @@ final class Voice {
     private var busy = false
     private var levelPeak: Float = 0
     private var chunkCount = 0
+    private var began = Date()
 
     func run() {
         bubble.model.onCancel = { [weak self] in self?.fn.reset(); self?.cancelDictation() }
@@ -80,7 +81,7 @@ final class Voice {
         // Open the mic first so nothing you say at the start is lost while the analyzer spins up.
         var early: [AVAudioPCMBuffer] = []
         let lock = NSLock()
-        levelPeak = 0; chunkCount = 0
+        levelPeak = 0; chunkCount = 0; began = Date()
         mic.onBuffer = { b in lock.lock(); early.append(b); lock.unlock() }
         do { try mic.start() } catch {
             Events.log("mic failed: \(error)"); bubble.set(.nothing); return
@@ -104,6 +105,7 @@ final class Voice {
     private func finishDictation() {
         guard mic.running else { return }
         busy = true
+        let seconds = Date().timeIntervalSince(began)
         bubble.set(.writing)
         Task { [weak self] in
             guard let self else { return }
@@ -116,7 +118,7 @@ final class Voice {
             if raw.isEmpty {
                 self.bubble.set(.nothing)
             } else {
-                let clean = await Bridge.shared.cleanup(raw)
+                let clean = await Bridge.shared.cleanup(raw, seconds: seconds)
                 let landed = await MainActor.run {
                     self.bubble.model.last = clean
                     let ok = Paster.textBoxHasCursor()

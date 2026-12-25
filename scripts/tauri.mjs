@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const args = process.argv.slice(2);
+// --no-install leaves the copy in /Applications alone, for when Mosaic is open.
+const install = !process.argv.includes('--no-install');
+const args = process.argv.slice(2).filter((a) => a !== '--no-install');
 const env = { ...process.env };
 if (process.platform === 'darwin' && args[0] === 'build') {
   // Ad-hoc signing binds privacy grants to a single binary hash. Installed
@@ -19,7 +21,7 @@ if (process.platform === 'darwin' && args[0] === 'build') {
 }
 const result = spawnSync(path.join(root, 'node_modules/.bin/tauri'), args, { cwd: root, env, stdio: 'inherit' });
 if (result.error) throw result.error;
-if (process.platform === 'darwin' && args[0] === 'build' && result.status === 0) {
+if (install && process.platform === 'darwin' && args[0] === 'build' && result.status === 0) {
   const builtApp = path.join(root, 'src-tauri/target/release/bundle/macos/mosaic.app');
   const installedApp = '/Applications/mosaic.app';
   const lsregister = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister';

@@ -11,6 +11,8 @@ const reviewCycle = ['not-checked', 'in-progress', 'done', 'blocked'];
 
 // Built-in clients load from the git-ignored my-clients.js when it exists.
 let baseClients = window.FIELDNOTES_BASE_CLIENTS || [];
+// Everyone else starts with one empty list of their own.
+if (!baseClients.length) baseClients = [{ id: 'my-work', name: 'My work', eyebrow: 'FIELD NOTES', collections: [{ id: 'my-work-list', label: 'To do', title: 'What needs doing', kicker: 'MY WORK', kind: 'items', items: [] }] }];
 
 let clients = [...baseClients];
 let activeClient = 'veh';
@@ -603,7 +605,7 @@ document.querySelector('#save-client-btn').onclick = (e) => {
     nameInput.focus();
     return;
   }
-  const eyebrow = document.querySelector('#new-client-eyebrow').value.trim() || `CAVEMAN CREATIVE · ${name.toUpperCase()}`;
+  const eyebrow = document.querySelector('#new-client-eyebrow').value.trim() || `CLIENT · ${name.toUpperCase()}`;
   const firstTab = document.querySelector('#new-client-first-tab').value.trim() || 'Scope & Deliverables';
   const id = `client-${Date.now()}`;
   const newClient = {

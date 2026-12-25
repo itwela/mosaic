@@ -24,7 +24,8 @@ interface Props {
   onReorder: (next: Workspace[]) => void; onExport: (w: Workspace) => void; onImport: (f: File) => void; onFind: () => void; onTuck: () => void;
 }
 const MORE: [Place, string, string, string][] = [
-  ["meetings", "Meetings", "mic", "Record a call and keep the notes"], ["all", "Running", "grid", "Every terminal in one view"],
+  ["meetings", "Meetings", "mic", "Record a call and keep the notes"],
+  ["activity", "Activity", "chart", "Words you've said and tokens used"], ["all", "Running", "grid", "Every terminal in one view"],
   ["fieldnotes", "Field notes", "list", "Client checklists"], ["commands", "Commands", "term", "Saved commands and task lists"],
   ["settings", "Settings", "gear", "Your AIs, text size, day and night"], ["help", "Help", "help", "How to do things here"],
 ];

@@ -14,7 +14,7 @@ pub struct ScreenshotList {
     files: Vec<Screenshot>,
 }
 
-fn list(folder: PathBuf) -> Result<ScreenshotList, String> {
+fn list(folder: PathBuf, most: usize) -> Result<ScreenshotList, String> {
     let entries = std::fs::read_dir(&folder).map_err(|e| format!("Cannot read {}: {}", folder.display(), e))?;
     let mut files = Vec::new();
     for entry in entries.flatten() {
@@ -27,12 +27,12 @@ fn list(folder: PathBuf) -> Result<ScreenshotList, String> {
         files.push(Screenshot { path: path.to_string_lossy().into_owned(), name: entry.file_name().to_string_lossy().into_owned(), modified });
     }
     files.sort_by(|a,b| b.modified.cmp(&a.modified).then_with(|| a.name.cmp(&b.name)));
-    files.truncate(30);
+    files.truncate(most);
     Ok(ScreenshotList { folder: folder.to_string_lossy().into_owned(), files })
 }
 
 #[tauri::command]
-pub async fn list_screenshots(folder: Option<String>) -> Result<ScreenshotList, String> {
+pub async fn list_screenshots(folder: Option<String>, most: Option<usize>) -> Result<ScreenshotList, String> {
     // Never touch Desktop/Documents/Downloads unless the user picked a folder.
     // Silent defaults to Desktop trigger macOS "Files and Folders" prompts on a
     // timer (and again after every ad-hoc rebuild), which is what made Allow feel
@@ -40,7 +40,7 @@ pub async fn list_screenshots(folder: Option<String>) -> Result<ScreenshotList, 
     let Some(folder) = folder.filter(|f| !f.trim().is_empty()).map(PathBuf::from) else {
         return Ok(ScreenshotList { folder: String::new(), files: Vec::new() });
     };
-    tokio::task::spawn_blocking(move || list(folder)).await.map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || list(folder, most.unwrap_or(30))).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -70,7 +70,7 @@ pub async fn screenshot_thumbnail(path: String, size: Option<u32>) -> Result<Str
 mod tests {
     use super::*;
     #[test]
-    fn gallery_filters_sorts_and_limits_to_thirty() {
+    fn gallery_filters_sorts_and_limits() {
         let dir = std::env::temp_dir().join(format!("mosaic-gallery-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         for i in 0..35 {
@@ -79,7 +79,8 @@ mod tests {
         }
         std::fs::write(dir.join("ignore.txt"), b"test").unwrap();
         std::fs::create_dir_all(dir.join("directory.png")).unwrap();
-        let result = list(dir.clone()).unwrap();
+        assert_eq!(list(dir.clone(), usize::MAX).unwrap().files.len(), 35);
+        let result = list(dir.clone(), 30).unwrap();
         assert_eq!(result.files.len(), 30);
         assert_eq!(result.files[0].name, "image-34.png");
         assert_eq!(result.files[29].name, "image-05.png");

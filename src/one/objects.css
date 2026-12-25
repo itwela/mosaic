@@ -58,10 +58,14 @@
 .shot-fan .thumb:nth-child(3) { z-index: 1; transform: translateX(0.85rem) rotate(10deg); }
 .btn-shots:hover .shot-fan .thumb:nth-child(1) { transform: translateX(-0.15rem) rotate(-8deg); } .btn-shots:hover .shot-fan .thumb:nth-child(2) { transform: translateX(0.55rem) rotate(2deg); } .btn-shots:hover .shot-fan .thumb:nth-child(3) { transform: translateX(1.15rem) rotate(12deg); }
 .shots-word { white-space: nowrap; font-weight: 600; }
-.shot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; max-height: min(24rem, 55vh); padding: 0.25rem 1rem 1rem; overflow-y: auto; }
-.one .shot-pick { position: relative; display: block; aspect-ratio: 16 / 10; padding: 0; overflow: hidden; border-radius: 0.85rem; background: var(--raise); transition: transform 0.3s var(--ease); }
+.shot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; grid-auto-rows: max-content; align-content: start; flex: 0 1 auto; min-height: 7rem; max-height: min(34rem, 64vh); padding: 0.25rem 1rem 1rem; overflow-y: auto; overscroll-behavior: contain; }
+/* only the pictures scroll: the title and the two choices under them stay put */
+.pop:has(> .shot-grid) { display: flex; flex-direction: column; overflow: hidden; } .pop:has(> .shot-grid) > :not(.shot-grid) { flex: none; }
+.one .shot-pick { position: relative; display: block; padding: 0; overflow: hidden; border-radius: 0.85rem; background: var(--raise); transition: transform 0.3s var(--ease); }
 .one .shot-pick:hover { transform: translateY(-0.12rem); }
-.shot-pick .thumb { display: block; width: 100%; height: 100%; padding: 0; border-radius: 0; background: none; }
+/* its own height, from its width. With the rows' max-content above, this keeps the grid from squashing them to fit, which left nothing to scroll */
+.shot-pick::before { content: ""; display: block; padding-top: 62.5%; }
+.one .shot-pick .thumb { position: absolute; inset: 0; display: block; width: 100%; height: 100%; padding: 0; border-radius: 0; background: none; }
 .shot-pick .thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
 .shot-pick[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--main); }
 .shot-pick .tick { position: absolute; top: 0.4rem; right: 0.4rem; background: rgba(255, 255, 255, 0.9); }

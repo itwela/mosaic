@@ -38,7 +38,7 @@ enum Events {
 }
 
 enum Vocabulary {
-    static let defaults = ["Mosaic", "FigCraft", "JobKompass", "Claude", "Codex", "Wispr", "Itwela", "Itwela Ibomu"]
+    static let defaults = ["Mosaic", "Claude", "Codex", "ChatGPT", "Gemini", "Grok", "DeepSeek"]
     static func load() -> [String] {
         guard let text = try? String(contentsOf: Paths.vocabulary, encoding: .utf8) else {
             try? defaults.joined(separator: "\n").write(to: Paths.vocabulary, atomically: true, encoding: .utf8)
@@ -57,11 +57,11 @@ final class Bridge: @unchecked Sendable {
     private var meetings: [String: CheckedContinuation<(id: String, title: String, minutes: Int)?, Never>] = [:]
 
     /// Ask Mosaic to clean up a dictation. Falls back to the raw words after 10 s.
-    func cleanup(_ raw: String) async -> String {
+    func cleanup(_ raw: String, seconds: Double) async -> String {
         lock.lock(); next += 1; let id = next; lock.unlock()
         return await withCheckedContinuation { c in
             lock.lock(); waiting[id] = c; lock.unlock()
-            Events.send("dictation-raw", ["id": id, "text": raw])
+            Events.send("dictation-raw", ["id": id, "text": raw, "seconds": seconds])
             DispatchQueue.global().asyncAfter(deadline: .now() + 10) { self.answer(id: id, text: raw) }
         }
     }

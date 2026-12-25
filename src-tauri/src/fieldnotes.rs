@@ -23,6 +23,10 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
 
 #[tauri::command]
 pub fn fieldnotes_load_client_source() -> Result<Option<Vec<String>>, String> {
+    // A build for other people has no source folder to follow.
+    if option_env!("MOSAIC_PUBLIC").is_some() {
+        return Ok(None);
+    }
     // The installed app follows the local data source it was built from. No
     // Node process, publish command, or app rebuild is needed for data edits.
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

@@ -52,9 +52,9 @@ function seedDemo() {
   const first = [term(poc, "zsh"), term(poc), term(poc),
     board("Backend", [["api", poc + "/api", "file"], ["AWS console", "console.aws.amazon.com", "url"], ["launch-test-capacity.md", "fieldnotes/files/veh/launch-test-capacity.md", "file"]]),
     board("Frontend", [["PoC", poc, "file"], ["Terms page", "localhost:3000/terms", "url"], ["Cursor", "/Applications/Cursor.app", "file"]]),
-    board("Hot Links", [["Jira board", "crescentglob-team.atlassian.net", "url"], ["figcraft-work", "/Users/you/Desktop/Code/figcraft-work", "file"], ["GitHub · PoC", "github.com", "url"]]),
+    board("Hot Links", [["Jira board", "example.atlassian.net", "url"], ["design-work", "/Users/you/Desktop/Code/design-work", "file"], ["GitHub · PoC", "github.com", "url"]]),
     { id: u(), type: "usage", tabs: [], activeTabId: "" }, { id: u(), type: "fieldnotes", tabs: [], activeTabId: "", viewId: u() }];
-  const names = ["Vous Êtes Héritage", "Nym", "Hala Card", "Bellhop / Kodawari", "School", "CMC", "Agents", "Career", "Life", "Design"];
+  const names = ["Corner Shop", "Coaching", "Card App", "Bakery / Website", "School", "Studio", "Agents", "Career", "Life", "Design"];
   localStorage.setItem("mosaic-workspaces", JSON.stringify(names.map((name, i) => ({ id: u(), name, panels: i ? [term()] : first, layout: [] }))));
   localStorage.setItem("mosaic-screenshot-folder", "~/Desktop/Screenshots");
 }
@@ -92,7 +92,7 @@ async function invoke(cmd: string, args: Record<string, any> = {}): Promise<unkn
         id, foreground: SCRIPTS[i]?.chain[0] ?? "zsh", chain: SCRIPTS[i]?.chain ?? ["zsh"], running: i < 3,
         silent_ms: i === 0 ? 200 : 60000, has_process: !!SCRIPTS[i]?.process, hook_state: null, hook_at: null,
       }));
-    case "list_screenshots": return { folder: "~/Desktop/Screenshots", files: THUMBS.map((_, i) => ({ path: `/shots/shot-${i}.png`, name: `shot-${i}.png`, modified: i })) };
+    case "list_screenshots": return { folder: "~/Desktop/Screenshots", files: Array.from({ length: 400 }, (_, i) => ({ path: `/shots/shot-${i}.png`, name: `shot-${i}.png`, modified: 400 - i })).slice(0, args.most ?? 30) };
     case "screenshot_thumbnail": return THUMBS[Number(/shot-(\d+)/.exec(args.path)?.[1] ?? 0) % THUMBS.length];
     case "provider_usage": {
       const now = Date.now() / 1000;

@@ -85,7 +85,7 @@ export async function loadLeft() {
 }
 
 // Where you are. A chat or a project can be open on top of a place.
-export type Place = "home" | "studio" | "team" | "library" | "meetings" | "project" | "chat" | "all" | "commands" | "fieldnotes" | "settings" | "help" | "about";
+export type Place = "home" | "studio" | "team" | "library" | "meetings" | "activity" | "project" | "chat" | "all" | "commands" | "fieldnotes" | "settings" | "help" | "about";
 export interface Spot { at: Place; chat?: string; project?: string }
 export const spot = box<Spot>({ at: "home" });
 const trail: Spot[] = [];

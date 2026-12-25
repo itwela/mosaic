@@ -10,6 +10,7 @@ const I: Record<string, ReactNode> = {
   team: <><circle cx="7.500" cy="7.200" r="2.600" /><path d="M2.800 15.800c.3-2.800 2.200-4.300 4.700-4.300s4.400 1.500 4.700 4.300M12.600 4.800a2.500 2.500 0 0 1 0 4.700M14 11.700c1.800.4 2.900 1.800 3.200 4.100" /></>,
   library: <><rect x="3.200" y="4.200" width="13.600" height="11.600" rx="1.600" /><path d="m3.600 13.600 3.700-3.700 3 3 2.200-2.200 3.900 3.900" /><circle cx="12.700" cy="7.600" r="1.100" /></>,
   mic: <><rect x="7.600" y="2.800" width="4.800" height="8.600" rx="2.400" /><path d="M4.800 9.600a5.200 5.200 0 0 0 10.400 0M10 14.800v2.400" /></>,
+  chart: <path d="M3.500 16.500h13M5.500 13.500V10M10 13.500V4M14.500 13.500V7.500" />,
   panes: <path d="M3.500 3.500h5.600v7.200H3.500zM11.900 3.500h4.600v4h-4.600zM11.900 10.300h4.600v6.200h-4.600zM3.500 13.500h5.600v3H3.500z" />,
   more: <g fill="currentColor" stroke="none"><circle cx="4.500" cy="10" r="1.500" /><circle cx="10" cy="10" r="1.500" /><circle cx="15.500" cy="10" r="1.500" /></g>,
   search: <><circle cx="8.800" cy="8.800" r="5.300" /><path d="m12.800 12.800 3.900 3.900" /></>,
@@ -78,7 +79,7 @@ export function Roll({ n }: { n: number }) {
 }
 
 // Mosaic's own mark: four tiles, one of them lit in the colour of the wall.
-// Lets "Bellhop/Kodawari" turn at the slash instead of in the middle of a word.
+// Lets "Bakery/Website" turn at the slash instead of in the middle of a word.
 export const turn = (name: string) => name.replace(/([/_-])/g, "$1\u200b");
 
 export const Mark = ({ s = 28 }: { s?: number }) => <svg className="mosaic-mark" width={s} height={s} viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="2" width="11" height="11" rx="2.6" /><rect x="15" y="2" width="11" height="11" rx="2.6" /><rect x="2" y="15" width="11" height="11" rx="2.6" /><rect className="lit" x="15" y="15" width="11" height="11" rx="2.6" /></svg>;

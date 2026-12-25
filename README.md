@@ -1,17 +1,19 @@
 # Mosaic
 
-A desktop app that gives you **workspaces of terminals** in a resizable grid.
+Every AI you use, in one place.
 
-Instead of juggling a dozen scattered terminal tabs, you group them. Each
-**workspace** holds a grid of panels, and each panel is either:
+People argue about which AI is best. Mosaic is built on the idea that you don't have to pick:
+Claude, GPT, Gemini, Grok and DeepSeek are each a small piece, and together they make the full
+picture. You sign in with the accounts and plans you already have.
 
-- a **terminal** — a real shell (with tabs), backed by a native PTY, or
-- a **launcher** — a panel of shortcuts to files, folders, apps, and URLs you
-  open with one click.
+- **Ask one, or ask several.** Each AI answers on its own, then one writes a final answer from the best of it.
+- **Projects.** Chats, files, links and live terminals kept together, still running when you switch away.
+- **Talk instead of typing.** Hold a key and speak in any app. It is written up on your Mac.
+- **Meetings.** Record a call and keep the notes.
+- **Studio.** Make pictures and video.
+- **Activity.** The words you've said and the tokens each AI has used, over time. Only counts are kept, and only on your computer.
 
-Switch between workspaces from the sidebar. Terminals stay alive in the
-background, so nothing restarts when you jump around. Everything you set up is
-saved automatically, so your layout is there next time you open it.
+Made by Caveman Creative. Free and open source.
 
 Built with [Tauri](https://tauri.app) (Rust) + React + TypeScript.
 
@@ -69,6 +71,19 @@ Downloads, which are separate permissions. Full Disk Access may require quitting
 and reopening Mosaic before the new grant takes effect.
 
 The finished app lands in `src-tauri/target/release/bundle/`.
+
+### A build for other people
+
+```bash
+npm run release
+```
+
+This leaves out your Field notes clients, checks that nothing private is inside, and puts a zip in
+`release/`. It doesn't touch your installed Mosaic or publish anything. For other Macs to open it,
+sign it with an Apple Developer ID and have Apple notarize it: with that certificate in your keychain
+and `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID` set, the same command does both.
+
+To build your own copy without replacing the one that is open, use `npm run tauri -- build --no-install`.
 
 ## Getting updates later
 

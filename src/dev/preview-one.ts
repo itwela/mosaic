@@ -74,8 +74,13 @@ if (!empty && !localStorage.getItem("mosaic-studio-jobs")) localStorage.setItem(
   { id: "j2", maker: "gpt", kind: "picture", prompt: "A rose window in deep ruby, cobalt and amber glass", from: [], options: { shape: "square", seconds: 5, quality: "480p", size: "1K" }, at: now - 20 * M, state: "done", path: PICS[0] },
   { id: "j3", maker: "wan", kind: "video", prompt: "Slow push in on the tree as the wind picks up", from: [], options: { shape: "wide", seconds: 5, quality: "480p", size: "1K" }, at: now - 30 * M, state: "failed", error: "Your fal account is out of credit, so nothing was made. Add credit at fal.ai/dashboard/billing and try again." }]));
 
-const MEET = [["m1", "Spring drop planning", "veh", 3, 42], ["m2", "Courier call", null, 28, 18], ["m3", "Class project catch-up", "nym", 75, 31]].map(([id, title, client, h, minutes]) => ({ id: id as string, title: title as string, app: "Zoom", startedAt: new Date(now - (h as number) * H).toISOString(), endedAt: "", minutes: minutes as number, client: client as string | null, summary: "The drop moves to the second week of March so the photos can be redone.\n\n### Decided\n- Twelve pieces, not twenty\n- Milo writes the captions\n\n### To do\n- Book the studio\n- Send the size list to the workshop", lines: [{ speaker: "You", text: "Are we still good for the first week of March?", start: 0 }, { speaker: "Speaker 1", text: "I'd rather take the extra week and redo the photos.", start: 6 }] }));
+const MEET = [["m1", "Spring drop planning", "veh", 3, 42], ["m2", "Courier call", null, 28, 18], ["m3", "Class project catch-up", "coach", 75, 31]].map(([id, title, client, h, minutes]) => ({ id: id as string, title: title as string, app: "Zoom", startedAt: new Date(now - (h as number) * H).toISOString(), endedAt: "", minutes: minutes as number, client: client as string | null, summary: "The drop moves to the second week of March so the photos can be redone.\n\n### Decided\n- Twelve pieces, not twenty\n- Milo writes the captions\n\n### To do\n- Book the studio\n- Send the size list to the workshop", lines: [{ speaker: "You", text: "Are we still good for the first week of March?", start: 0 }, { speaker: "Speaker 1", text: "I'd rather take the extra week and redo the photos.", start: 6 }] }));
 let zen = false;
+// Half a year of made-up use, the same every time.
+const wave = (n: number, k: number) => Math.abs(Math.sin(n * 12.9898 + k * 78.233) * 43758.5453) % 1;
+const dayAgo = (n: number) => { const d = new Date(now - n * 24 * H); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const USED = Array.from({ length: 180 }, (_, i) => 179 - i).flatMap((n) => ([["claude-opus-5-6", n < 40 ? 2.4e6 : 0], ["claude-opus-5-5", n > 25 ? 1.6e6 : 2e5], ["gpt-6.3-astra", 9e5 - n * 4e3], ["deepseek-flash", n > 60 ? 6e5 : 5e4], ["grok-4.7", n < 12 ? 1e5 : 0]] as [string, number][]).filter(([, m], k) => m > 0 && wave(n, k) > 0.25).map(([model, m], k) => ({ day: dayAgo(n), model, input: Math.round(m * wave(n, k + 9)), output: Math.round(m * 0.2 * wave(n, k + 5)), reread: Math.round(m * 30) })));
+const SAID = Array.from({ length: 150 }, (_, i) => ({ at: now - (149 - i) * 9 * H, words: 20 + Math.round(wave(i, 3) * 240) })).map((s) => ({ ...s, seconds: s.words / 1.9 }));
 export function oneMocks(cmd: string, a: Record<string, any>, emit: Emit): unknown {
   switch (cmd) {
     case "plugin:path|resolve_directory": return "/Users/you";
@@ -91,7 +96,9 @@ export function oneMocks(cmd: string, a: Record<string, any>, emit: Emit): unkno
     case "keep_file": return a.path;
     case "library_list": return empty ? [] : Array.from({ length: 22 }, (_, n) => ({ path: PICS[n % PICS.length], name: PICS[n % PICS.length].split("/").pop(), at: now - n * 5 * H, size: 1, from: n % 2 ? "gpt" : "mosaic" })).filter((x, n, l) => l.findIndex((y) => y.path === x.path) === n);
     case "screenshot_thumbnail": return a.path.startsWith("/shots/") ? undefined : a.path;
-    case "voice_clients": return [["veh", "Corner Shop"], ["nym", "Nym"]];
+    case "activity_tokens": return empty ? [] : USED;
+    case "activity_words": return empty ? { dictated: [], meetings: [] } : { dictated: SAID, meetings: SAID.filter((_, i) => i % 21 === 0).map((s) => ({ at: s.at, words: s.words * 9, seconds: 0 })) };
+    case "voice_clients": return [["veh", "Corner Shop"], ["coach", "Coaching"]];
     case "voice_meetings": return empty ? [] : MEET.map(({ lines, summary, ...m }) => m);
     case "voice_meeting": return MEET.find((m) => m.id === a.id);
     case "fal_ready": return empty ? null : "zen";

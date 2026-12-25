@@ -110,7 +110,7 @@ export default function CommandTasks() {
         <form className="task-editor" onSubmit={submit}>
           <input
             className="task-name-input"
-            placeholder="Task name, e.g. Publish JobKompass CLI"
+            placeholder="Task name, e.g. Publish the website"
             value={draft.name}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             autoFocus

@@ -258,6 +258,8 @@ pub fn start(app: &AppHandle) {
                 let Ok(ev) = serde_json::from_str::<Value>(&line) else { continue };
                 match ev["type"].as_str().unwrap_or("") {
                     "dictation-raw" => {
+                        crate::activity::said(&data_dir(), ev["text"].as_str().unwrap_or_default(), ev["seconds"].as_f64().unwrap_or(0.0));
+                        let _ = app2.emit("activity-words", ());
                         let job = Job::Cleanup {
                             id: ev["id"].as_i64().unwrap_or(-1),
                             text: ev["text"].as_str().unwrap_or_default().to_string(),

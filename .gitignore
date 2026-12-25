@@ -23,6 +23,10 @@ dist-ssr
 *.sln
 *.sw?
 
+# Builds for other people
+release/
+src-tauri/target-public/
+
 # Personal Fieldnotes client data stays on this computer
 public/fieldnotes/my-clients.js
 public/fieldnotes/workstreams-data.js

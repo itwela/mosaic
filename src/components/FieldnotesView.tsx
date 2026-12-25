@@ -3,7 +3,7 @@ import Icon from "./Icon";
 import { useFieldnotesDrop } from "../lib/fieldnotesFrame";
 import "./FieldnotesView.css";
 
-// "CRESCENT · VOUS ÊTES HÉRITAGE" -> "Crescent": the group the client sits under.
+// "NORTHSIDE · CORNER SHOP" -> "Northside": the group the client sits under.
 function groupOf(eyebrow: string): string {
   const first = eyebrow.split("·")[0].trim().toLowerCase();
   return first.replace(/(^|\s)\S/g, (c) => c.toUpperCase());

@@ -153,7 +153,7 @@ export default function Composer({ onSend, placeholder, autoFocus, children, sen
   }, []);
   // Your newest screenshots, always at hand: attaching one is the thing people do most.
   useEffect(() => {
-    const look = () => { const folder = localStorage.getItem("mosaic-screenshot-folder"); if (!document.hidden) invoke<{ files: { path: string; modified: number }[] }>("list_screenshots", { folder: folder || null }).then((r) => setShots((r?.files ?? []).slice(0, 18).map((f) => f.path))).catch(() => setShots([])); };
+    const look = () => { const folder = localStorage.getItem("mosaic-screenshot-folder"); if (!document.hidden) invoke<{ files: { path: string; modified: number }[] }>("list_screenshots", { folder: folder || null }).then((r) => setShots((r?.files ?? []).slice(0, 24).map((f) => f.path))).catch(() => setShots([])); };
     look();
     window.addEventListener("focus", look); window.addEventListener("mosaic-screenshot-folder", look);
     const t = setInterval(() => { if (document.hasFocus()) look(); }, 8000); // a folder can hold thousands of files: only while Mosaic is in front
@@ -189,17 +189,31 @@ export default function Composer({ onSend, placeholder, autoFocus, children, sen
   </form>;
 }
 
-// The screenshot tray: the newest three fanned like prints, opening onto the last eighteen.
+// A place in the tray. Its picture is only fetched while it is near the part you can see, so a
+// folder of thousands scrolls as easily as a folder of ten.
+function Shot({ path, on, newest, onToggle }: { path: string; on: boolean; newest: boolean; onToggle: (p: string) => void }) {
+  const ref = useRef<HTMLButtonElement>(null), [near, setNear] = useState(false);
+  useEffect(() => { const o = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { root: ref.current?.closest(".shot-grid"), rootMargin: "500px 0px" }); o.observe(ref.current!); return () => o.disconnect(); }, []);
+  return <button ref={ref} type="button" className="shot-pick" aria-pressed={on} aria-label={path.split("/").pop()} onClick={() => onToggle(path)} title={path.split("/").pop()}>{near && <Thumb path={path} size="s" />}{newest && <i className="shot-new">Newest</i>}<span className="tick" data-round data-on={on || undefined}>{on && <G n="check" s={14} />}</span></button>;
+}
+const PAGE = 60;
+function ShotGrid({ shots, files, onToggle }: { shots: string[]; files: string[]; onToggle: (p: string) => void }) {
+  const [all, setAll] = useState(shots), [shown, setShown] = useState(PAGE);
+  useEffect(() => { let on = true; invoke<{ files: { path: string }[] }>("list_screenshots", { folder: localStorage.getItem("mosaic-screenshot-folder") || null, most: 100000 }).then((r) => { if (on && r?.files.length) setAll(r.files.map((f) => f.path)); }).catch(() => {}); return () => { on = false; }; }, [shots[0]]);
+  return <div className="shot-grid" onScroll={(e) => { const b = e.currentTarget; if (b.scrollHeight - b.scrollTop - b.clientHeight < 900 && shown < all.length) setShown((n) => n + PAGE); }}>{all.slice(0, shown).map((p, i) => <Shot key={p} path={p} on={files.includes(p)} newest={i === 0} onToggle={onToggle} />)}</div>;
+}
+
+// The screenshot tray: the newest three fanned like prints, opening onto the whole folder, newest first.
 // Each one you press goes into the message; press it again to take it out.
 function Shots({ shots, files, onToggle }: { shots: string[]; files: string[]; onToggle: (p: string) => void }) {
-  const fresh = shots.filter((p) => !files.includes(p)), n = shots.filter((p) => files.includes(p)).length;
+  const fresh = shots.filter((p) => !files.includes(p)), dir = shots[0]?.slice(0, shots[0].lastIndexOf("/") + 1), n = dir ? files.filter((p) => p.slice(0, p.lastIndexOf("/") + 1) === dir).length : 0;
   const pick = async () => { const f = await open({ directory: true, multiple: false, title: "Where do your screenshots go?" }).catch(() => null); if (typeof f === "string") { localStorage.setItem("mosaic-screenshot-folder", f); window.dispatchEvent(new Event("mosaic-screenshot-folder")); } };
   return <Pop label="Your screenshots" width={460} className="shot-tray" button={(on, toggle) => <button type="button" className="btn btn-quiet btn-shots" aria-expanded={on} onClick={toggle} title="Add a screenshot">
     <span className="shot-fan" data-n={Math.min(3, shots.length)}>{shots.slice(0, 3).map((p) => <Thumb key={p} path={p} size="s" />)}{!shots.length && <G n="library" s={18} />}</span>
     <span className="shots-word">{n ? `${n} added` : "Screenshots"}</span></button>}>
     {(close) => <>
       <div className="pop-title">Your screenshots<small>{shots.length ? "Press one to add it. Press again to take it out." : "None yet"}</small></div>
-      {shots.length > 0 && <div className="shot-grid">{shots.map((p, i) => { const on = files.includes(p); return <button key={p} type="button" className="shot-pick" aria-pressed={on} onClick={() => onToggle(p)} title={p.split("/").pop()}><Thumb path={p} size="s" />{i === 0 && <i className="shot-new">Newest</i>}<span className="tick" data-round data-on={on || undefined}>{on && <G n="check" s={14} />}</span></button>; })}</div>}
+      {shots.length > 0 && <ShotGrid shots={shots} files={files} onToggle={onToggle} />}
       <div className="pop-foot">{fresh.length > 0 && <button type="button" className="row" onClick={() => { onToggle(fresh[0]); close(); }}><G n="plus" /><span className="row-text"><b>Add the newest one</b><small>{fresh[0].split("/").pop()}</small></span></button>}<button type="button" className="row" onClick={() => void pick()}><G n="folder" /><span className="row-text"><b>Change where screenshots come from</b><small>{tilde(localStorage.getItem("mosaic-screenshot-folder") || "~/Desktop")}</small></span></button></div>
     </>}
   </Pop>;

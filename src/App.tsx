@@ -10,6 +10,7 @@ import ChatView, { setLightbox } from "./one/ChatView";
 import StudioView from "./one/StudioView";
 import TeamView from "./one/TeamView";
 import LibraryView, { Lightbox, openLightbox } from "./one/LibraryView";
+import ActivityView from "./one/ActivityView";
 import { ProjectFace } from "./one/ProjectIcon";
 import ProjectView, { ProjectSide } from "./one/ProjectView";
 import SettingsView from "./one/SettingsView";
@@ -438,6 +439,7 @@ export default function App() {
           onToggleScreenshot={() => screenshotToggleRef.current()}
         />
       )}
+      {view === "activity" && <ActivityView />}
       {view === "about" && <AboutView />}
       {view === "help" && <HelpView />}
       {view === "settings" && <SettingsView />}

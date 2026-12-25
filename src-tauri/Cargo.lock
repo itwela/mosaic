@@ -2320,8 +2320,10 @@ name = "mosaic"
 version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
+ "chrono",
  "dirs 6.0.0",
  "llama-cpp-2",
+ "memchr",
  "objc2",
  "objc2-foundation",
  "portable-pty",
