@@ -5,7 +5,8 @@
 // leaves, or firework sparks. It swirls away from the pointer and a click sends
 // a gust through it. The reflection in the lake shimmers and ripples where the
 // hand passes, and more falls while an AI is working. When the print changes it
-// fades across. On busy pages it sinks back so the words stay clear.
+// fades across. On busy pages it sinks back so the words stay clear. Tucked into
+// the corner, the pill shows the strip of the print that holds its subject.
 import { useEffect, useRef } from "react";
 import { PRINT, PRINTS, type Fall, type PrintId } from "../lib/prints";
 
@@ -16,7 +17,7 @@ const TRAIL = 24, DROPS = 4;
 const FALLS: Record<Fall, number> = { snow: 0, petal: 1, firefly: 2, leaf: 3, spark: 4 };
 const FRAG = `#version 300 es
 precision highp float;
-uniform vec2 uRes, uImg; uniform float uLeft,uTime,uCell,uNight,uWork,uQuiet,uReady,uMix,uWater,uFall,uFallAmt,uDensity,uCalm,uCalmTop,uSoft;
+uniform vec2 uRes, uImg; uniform float uLeft,uTime,uCell,uNight,uWork,uQuiet,uReady,uMix,uWater,uFall,uFallAmt,uDensity,uCalm,uCalmTop,uSoft,uTuck,uSlide;
 uniform vec3 uC1, uC2, uPaper;
 uniform sampler2D uDarkA, uLightA, uDarkB, uLightB;
 uniform vec4 uTrail[${TRAIL}]; uniform vec4 uDrop[${DROPS}];
@@ -37,7 +38,8 @@ vec4 drift(vec2 px, vec2 push, float t, float dense){
   for(int l=0;l<3;l++){
     float fl=float(l);
     float cell=uCell*(1.55-fl*.38)*(1.+.25*petal+.35*leaf+.3*fly);
-    float speed=cell*(.34+fl*.2)*(1.+.45*uWork)*(1.-.3*petal+.25*leaf-.88*fly-.5*spark);
+    // never scale this by something that changes (uWork): it multiplies the whole clock, so everything would leap
+    float speed=cell*(.34+fl*.2)*(1.-.3*petal+.25*leaf-.88*fly-.5*spark);
     vec2 q=px-push*(.55+fl*.25);
     q.y-=t*speed*(1.-2.2*fly); q.x-=t*speed*(.22+.4*petal)+sin(t*.23+fl*1.7)*cell*(.35+.3*petal);
     vec2 id=floor(q/cell), f=fract(q/cell)-.5;
@@ -75,6 +77,8 @@ void main(){
   // the sky carries on above the sheet
   float span=uRes.x-uLeft, s=max(span/uImg.x,uRes.y*.76/uImg.y); vec2 sz=uImg*s;
   vec2 off=vec2(uLeft+(span-sz.x)*.5,uRes.y-sz.y*.97);
+  // tucked: the full width of the sheet, on the strip that holds every print's subject (the tree, the moon, the fireworks)
+  if(uTuck>.5){ sz=uImg*max(uRes.x/uImg.x,uRes.y/uImg.y); off=vec2((uRes.x-sz.x)*.5+sz.x*uSlide,clamp(uRes.y*.5-sz.y*.71,uRes.y-sz.y,0.)); }
   vec2 uv=(px-off)/sz;
   // the lake below the subject: its reflection shimmers row by row, and ripples where the hand passes
   float water=smoothstep(uWater,uWater+.03,uv.y);
@@ -103,10 +107,10 @@ void main(){
   o=vec4(col,1.);
 }`;
 
-export default function PrintGround({ night = true, working = false, quiet = false, print = "winter" }: { night?: boolean; working?: boolean; quiet?: boolean; print?: PrintId }) {
+export default function PrintGround({ night = true, working = false, quiet = false, tucked = false, print = "winter" }: { night?: boolean; working?: boolean; quiet?: boolean; tucked?: boolean; print?: PrintId }) {
   const ref = useRef<HTMLCanvasElement>(null), g = useRef<ReturnType<typeof build> | null>(null);
-  useEffect(() => { g.current = ref.current && build(ref.current, print); g.current?.set(night, working, quiet); return () => { g.current?.stop(); g.current = null; }; }, []);
-  useEffect(() => { g.current?.set(night, working, quiet); }, [night, working, quiet]);
+  useEffect(() => { g.current = ref.current && build(ref.current, print); g.current?.set(night, working, quiet, tucked); return () => { g.current?.stop(); g.current = null; }; }, []);
+  useEffect(() => { g.current?.set(night, working, quiet, tucked); }, [night, working, quiet, tucked]);
   useEffect(() => { g.current?.show(print); }, [print]);
   return <canvas ref={ref} className="wall print-ground" aria-hidden="true" style={{ background: PRINT[print].ink[night ? "night" : "day"].paper }} />;
 }
@@ -124,7 +128,7 @@ function build(canvas: HTMLCanvasElement, first: PrintId) {
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const U = new Map<string, WebGLUniformLocation | null>(); const u = (n: string) => { if (!U.has(n)) U.set(n, gl.getUniformLocation(prog, n)); return U.get(n)!; };
   const trail = new Float32Array(TRAIL * 4), drops = new Float32Array(DROPS * 4);
-  let head = 0, drop = 0, raf = 0, last = 0, clock = 0, dead = false, dark = 1, wantDark = 1, work = 0, wantWork = 0, hush = 0, wantHush = 0, ready = 0, lastX = -1e4, lastY = -1e4, busyUntil = 0;
+  let head = 0, drop = 0, raf = 0, last = 0, clock = 0, dead = false, dark = 1, wantDark = 1, work = 0, wantWork = 0, hush = 0, wantHush = 0, tuck = false, ready = 0, lastX = -1e4, lastY = -1e4, busyUntil = 0;
   let img = [1624, 893];
   // Two slots, each holding one print's night and day editions (texture units 0–1 and 2–3). The one on show is
   // `front`; `mix` eases toward it (0 is slot A, 1 is slot B). A new print loads into the hidden slot, and only
@@ -169,10 +173,10 @@ function build(canvas: HTMLCanvasElement, first: PrintId) {
     measure();
     const d = size(), rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(u("uRes"), canvas.width, canvas.height); gl.uniform2f(u("uImg"), img[0], img[1]); gl.uniform1f(u("uCell"), rem * 2.6 * d); gl.uniform1f(u("uTime"), clock); gl.uniform1f(u("uLeft"), left * d);
-    gl.uniform1f(u("uNight"), dark); gl.uniform1f(u("uWork"), work); gl.uniform1f(u("uQuiet"), hush); gl.uniform1f(u("uReady"), ready); gl.uniform1f(u("uMix"), mix);
+    gl.uniform1f(u("uNight"), dark); gl.uniform1f(u("uWork"), work); gl.uniform1f(u("uQuiet"), hush); gl.uniform1f(u("uReady"), ready); gl.uniform1f(u("uMix"), mix); gl.uniform1f(u("uTuck"), tuck ? 1 : 0);
     // the water line slides between the two prints; what falls belongs to the nearer one and thins out mid-change
     const a = PRINT[slots[0].print || first], b = PRINT[slots[1].print || first], near = mix < 0.5 ? a : b;
-    gl.uniform1f(u("uWater"), a.water + (b.water - a.water) * mix); gl.uniform1f(u("uCalm"), calm * d); gl.uniform1f(u("uCalmTop"), calmTop * d); gl.uniform1f(u("uSoft"), rem * 4 * d); gl.uniform1f(u("uFall"), FALLS[near.fall]); gl.uniform1f(u("uFallAmt"), Math.abs(mix * 2 - 1)); gl.uniform1f(u("uDensity"), near.density);
+    gl.uniform1f(u("uWater"), a.water + (b.water - a.water) * mix); gl.uniform1f(u("uCalm"), calm * d); gl.uniform1f(u("uCalmTop"), calmTop * d); gl.uniform1f(u("uSoft"), rem * 4 * d); gl.uniform1f(u("uFall"), FALLS[near.fall]); gl.uniform1f(u("uFallAmt"), Math.abs(mix * 2 - 1)); gl.uniform1f(u("uDensity"), near.density); gl.uniform1f(u("uSlide"), near.slide ?? 0);
     const c = (i: 0 | 1) => near.day[i].map((v, k) => v + (near.night[i][k] - v) * dark);
     gl.uniform3fv(u("uC1"), c(0)); gl.uniform3fv(u("uC2"), c(1));
     const [pa, pb] = [papers[a.id], papers[b.id]];
@@ -205,7 +209,7 @@ function build(canvas: HTMLCanvasElement, first: PrintId) {
   document.addEventListener("visibilitychange", wake); still.addEventListener("change", wake);
   const ro = new ResizeObserver(() => { busyUntil = performance.now() + 200; wake(); }); ro.observe(canvas);
   return {
-    set(night: boolean, working: boolean, quiet: boolean) { wantDark = night ? 1 : 0; wantWork = working ? 1 : 0; wantHush = quiet ? 1 : 0; if (still.matches) { dark = wantDark; work = wantWork; hush = wantHush; } busyUntil = performance.now() + 600; wake(); },
+    set(night: boolean, working: boolean, quiet: boolean, tucked: boolean) { wantDark = night ? 1 : 0; wantWork = working ? 1 : 0; wantHush = quiet && !tucked ? 1 : 0; if (tuck !== tucked) { tuck = tucked; hush = wantHush; } if (still.matches) { dark = wantDark; work = wantWork; hush = wantHush; } busyUntil = performance.now() + 600; wake(); },
     show(id: PrintId) { if (id === want) return; want = id; bring(); busyUntil = performance.now() + 600; wake(); },
     stop() { dead = true; cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener("pointermove", move); window.removeEventListener("pointerdown", press, true); document.removeEventListener("visibilitychange", wake); still.removeEventListener("change", wake); gl.getExtension("WEBGL_lose_context")?.loseContext(); },
   };

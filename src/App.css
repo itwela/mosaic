@@ -110,7 +110,7 @@ body,
   white-space: nowrap;
 }
 .app[data-tucked] > .tucked-pill { display: flex; }
-.app[data-tucked] > :not(.tucked-pill):not(.glass-ground) { display: none !important; }
+.app[data-tucked] > :not(.tucked-pill):not(.print-ground) { display: none !important; }
 .tucked-mark { width: 28px; height: 28px; flex: none; object-fit: contain; }
 .tucked-name { margin: 0 auto 0 10px; font: 600 18px/24px var(--font-display); color: var(--cream); overflow: hidden; text-overflow: ellipsis; }
 .tucked-count { display: inline-flex; align-items: center; gap: 6px; margin-right: 12px; flex: none; font: 500 13px var(--font-body); }

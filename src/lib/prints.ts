@@ -20,6 +20,7 @@ export interface Print {
   day: [RGB, RGB];
   water: number; // where the still water starts, as a share of the sheet's height (past 1: this print has no open water)
   density: number; // how much falls, 0 to 1
+  slide?: number; // tucked into the corner: how far right to slide the sheet, as a share of its width, so its subject clears the name
   ink: { night: Ink; day: Ink }; // the colours the app takes from this print, so its buttons belong to the picture
 }
 // press: what you press (white words on it). hover: the same, pointed at. link: words and marks in that colour.
@@ -42,9 +43,9 @@ export const PRINTS: Print[] = [
     ink: { night: { press: "#84610f", hover: "#8c6812", link: "#ecc871", paper: "#100d09" }, day: { press: "#73520b", hover: "#5f4308", link: "#73520b", paper: "#f4f0e8" } } },
   { id: "valentine", name: "Valentine's Day", holiday: true, when: "February 8 to 14", fall: "petal", night: pair("#e2445e", "#f7a3b6"), day: pair("#c92c47", "#ec8199"), water: 1.2, density: 0.2,
     ink: { night: { press: "#b8324f", hover: "#c03a58", link: "#ffabbb", paper: "#180e18" }, day: { press: "#a02843", hover: "#861f37", link: "#a02843", paper: "#fbeff2" } } },
-  { id: "july4", name: "Fourth of July", holiday: true, when: "June 28 to July 4", fall: "spark", night: pair("#ff6b5a", "#cfe0ff"), day: pair("#d63a2b", "#5a7fd6"), water: 0.93, density: 0.2,
+  { id: "july4", name: "Fourth of July", holiday: true, when: "June 28 to July 4", fall: "spark", night: pair("#ff6b5a", "#cfe0ff"), day: pair("#d63a2b", "#5a7fd6"), water: 0.93, density: 0.2, slide: 0.32,
     ink: { night: { press: "#5348b8", hover: "#5f54c6", link: "#b7b0fb", paper: "#0c0a18" }, day: { press: "#433a9a", hover: "#372f82", link: "#433a9a", paper: "#eeedf7" } } },
-  { id: "halloween", name: "Halloween", holiday: true, when: "October 25 to 31", fall: "firefly", night: pair("#ff9a3c", "#ffc46b"), day: pair("#e0701a", "#f0a040"), water: 1.2, density: 0.14,
+  { id: "halloween", name: "Halloween", holiday: true, when: "October 25 to 31", fall: "firefly", night: pair("#ff9a3c", "#ffc46b"), day: pair("#e0701a", "#f0a040"), water: 1.2, density: 0.14, slide: 0.17,
     ink: { night: { press: "#7a45a8", hover: "#8750b6", link: "#cfa6f0", paper: "#110a17" }, day: { press: "#65358f", hover: "#542a79", link: "#65358f", paper: "#f1ecf5" } } },
   { id: "thanksgiving", name: "Thanksgiving", holiday: true, when: "Thanksgiving week, Monday to Sunday", fall: "leaf", night: pair("#e0892e", "#c9542a"), day: pair("#d07a1c", "#b8441f"), water: 1.2, density: 0.19,
     ink: { night: { press: "#965310", hover: "#9f5a14", link: "#f3b877", paper: "#0c0f18" }, day: { press: "#80450c", hover: "#6a3908", link: "#80450c", paper: "#f1f2f6" } } },

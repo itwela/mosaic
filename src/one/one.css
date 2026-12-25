@@ -334,7 +334,7 @@ html[data-file-over] .composer { box-shadow: var(--edge), inset 0 0 0 4px var(--
    behind it without blurring anything live (live blur cost a lot and
    flickered). Hovers and choices change --pane-now, never the background. */
 :root { --frost-dark: rgba(0, 0, 0, 0); } :root[data-theme="night"] { --frost-dark: rgba(4, 5, 8, 0.5); }
-:is(.nav-tabs, .nav-bar, .nav-find, .nav-round, .pop, .sheet, .nav-drops, .block, .tile, .nothing, .composer, .callout, .chat-main, .chat-side, .shot, .finder, .setup-ais, .bar-rename, .note, .studio-price, .hero-mode, .proj-side, .launcher-panel, .grid-menu, .screenshot-bar, .screenshot-preview, .tucked-pill, .undo-toast),
+:is(.nav-tabs, .nav-bar, .nav-find, .nav-round, .pop, .sheet, .nav-drops, .block, .tile, .nothing, .composer, .callout, .chat-main, .chat-side, .shot, .finder, .setup-ais, .bar-rename, .note, .studio-price, .hero-mode, .proj-side, .launcher-panel, .grid-menu, .screenshot-bar, .screenshot-preview, .undo-toast),
 .one .bar :is(.btn:not(.btn-main), .btn-round, .switch, .find), .one .studio-make > .switch,
 .stage :is(.grid-clear-all, .grid-add-panel, .grid-add-launcher, .grid-tuck-btn, .page-bar > button) {
   background-image: linear-gradient(var(--pane-now, var(--pane)), var(--pane-now, var(--pane))), linear-gradient(var(--frost-dark), var(--frost-dark)), var(--frost) !important;
@@ -344,7 +344,7 @@ html[data-file-over] .composer { box-shadow: var(--edge), inset 0 0 0 4px var(--
 :is(.chat-main, .block, .tile, .sheet, .pop, .launcher-panel, .finder) :is(.composer, .block, .tile, .shot, .callout, .switch) { background-image: none !important; }
 .library .block { background-image: none !important; }
  .one :is(.nav-find, .nav-round):hover, .one .bar :is(.btn:not(.btn-main), .btn-round):hover, .stage :is(.grid-clear-all, .grid-add-panel, .grid-add-launcher, .grid-tuck-btn, .page-bar > button):hover { --pane-now: var(--pane-hover); }
-:is(.pop, .sheet, .nav-drops, .finder, .grid-menu, .screenshot-preview, .note, .undo-toast, .tucked-pill) { --pane-now: var(--pane-solid); }
+:is(.pop, .sheet, .nav-drops, .finder, .grid-menu, .screenshot-preview, .note, .undo-toast) { --pane-now: var(--pane-solid); }
 
 /* each project carries its own photograph */
 [data-glass="ruby"] { --art: url("/wall/ridge-thumb.webp"); } [data-glass="amber"] { --art: url("/wall/haze-thumb.webp"); } [data-glass="teal"] { --art: url("/wall/iceberg-thumb.webp"); } [data-glass="cobalt"] { --art: url("/wall/nightclouds-thumb.webp"); } [data-glass="violet"] { --art: url("/wall/violet-aurora-thumb.webp"); } [data-glass="rose"] { --art: url("/wall/flamingos-thumb.webp"); } [data-glass="sea"] { --art: url("/wall/fjord-thumb.webp"); } [data-glass="ember"] { --art: url("/wall/mist-thumb.webp"); } [data-glass="opal"] { --art: url("/wall/alpenglow-thumb.webp"); } [data-glass="magenta"] { --art: url("/wall/pink-aurora-thumb.webp"); } [data-glass="ink"] { --art: url("/wall/storm-thumb.webp"); }
