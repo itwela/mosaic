@@ -10,17 +10,23 @@ import { G } from "../one/bits";
 import { isReady, ready } from "../one/store";
 import "./FirstRun.css";
 
+const WIN = navigator.userAgent.includes("Windows");
 const steps = [
-  ["Your folders", "Needed, so your projects open here. macOS asks once each for Desktop, Documents and Downloads.", "Allow"],
+  WIN ? ["Your folders", "Needed, so your projects open here. Mosaic checks it can open Desktop, Documents and Downloads.", "Check"]
+    : ["Your folders", "Needed, so your projects open here. macOS asks once each for Desktop, Documents and Downloads.", "Allow"],
   ["Every other folder", "Fewer interruptions from macOS. Turn on Mosaic in the list that opens, then come back.", "Open the list"],
   ["Screenshots", "Pick the folder your screenshots save to, and the newest is always ready to attach.", "Choose folder"],
-  ["Open when I log in", "Mosaic is ready when you sit down.", "Turn on"],
+  [WIN ? "Open when I sign in" : "Open when I log in", "Mosaic is ready when you sit down.", "Turn on"],
   ["Claude's status", "Shows when Claude is working, finished or waiting for you in a terminal. Your Claude settings are backed up first.", "Turn on"],
   ["GPT's questions", "Shows when GPT is waiting for a yes in a terminal. Your Codex settings are backed up first.", "Turn on"],
-  ["Microphone", "Hold the fn key and talk instead of typing. Your voice stays on this Mac and is never saved.", "Allow"],
+  WIN ? ["Microphone", "Hold Right Alt and talk instead of typing, in any app. Your voice stays on this PC and is never saved. If Windows has the mic off for apps, this opens the setting.", "Allow"]
+    : ["Microphone", "Hold the fn key and talk instead of typing. Your voice stays on this Mac and is never saved.", "Allow"],
   ["Talk in any app", "Use the fn key everywhere, not only here. Turn on mosaic-voice in the list that opens.", "Open the list"],
   ["Meeting notes", "Hears the other people on a call too, so the notes are complete.", "Allow"],
 ];
+// Windows has no Full Disk Access, needs no Accessibility grant for the voice key, and meeting notes aren't built there yet.
+const HIDDEN = WIN ? [1, 7, 8] : [];
+const SHOWN = steps.map((_, i) => i).filter(i => !HIDDEN.includes(i));
 const VOICE = [6, 7, 8] as const;
 const VOICE_KIND = ["microphone", "accessibility", "systemAudio"];
 export default function FirstRun({ onDone, rechecking = false }: { onDone: (skipped: boolean) => void; rechecking?: boolean }) {
@@ -34,7 +40,6 @@ export default function FirstRun({ onDone, rechecking = false }: { onDone: (skip
   const [keyWaiting, setKeyWaiting] = useState(false);
   const [micWaiting, setMicWaiting] = useState(false);
   const [error, setError] = useState("");
-  const count = done.filter(Boolean).length;
   const requiredReady = done[0];
   // New here: connect an AI first, then sort out what macOS allows.
   const [stage, setStage] = useState<"ais" | "allow">(rechecking || fixture ? "allow" : "ais");
@@ -47,6 +52,8 @@ export default function FirstRun({ onDone, rechecking = false }: { onDone: (skip
       [1, 3, 4, 5].forEach((step, i) => { const r = results[i]; if (r.status === "fulfilled") mark(step, r.value === true); });
     });
     VOICE.forEach((step, i) => { invoke<boolean>("voice_permission", { kind: VOICE_KIND[i], request: false }).then(ok => { if (active) mark(step, ok); }, () => {}); });
+    // Windows doesn't prompt per folder, so checking them up front asks nothing of you.
+    if (WIN) { foldersRequested.current = true; invoke("setup_folders").then(() => { if (active) mark(0); }, () => {}); }
     return () => { active = false; };
   }, []);
   useEffect(() => {
@@ -98,7 +105,7 @@ export default function FirstRun({ onDone, rechecking = false }: { onDone: (skip
     if (lock.current) return;
     lock.current = true; setBusy(true); setError("");
     try {
-      for (const i of index === undefined ? steps.map((_, i) => i).filter(i => !done[i]) : [index]) {
+      for (const i of index === undefined ? SHOWN.filter(i => !done[i]) : [index]) {
         // Full Disk Access is manual; continue other steps while it is pending.
         const ok = await perform(i);
         if (!ok && i !== 1 && i !== 6 && i !== 7) break;
@@ -114,12 +121,12 @@ export default function FirstRun({ onDone, rechecking = false }: { onDone: (skip
   return <div className="first-run"><PrintGround night={night} print={print} /><section className="one setup-ais setup-allow" aria-label="Set up Mosaic">
     <Mark s={52} />
     <h1>{rechecking ? "One quick check" : "What may Mosaic do?"}</h1>
-    <p>{rechecking ? "macOS needs you to confirm folder access again after this update. Your terminals reopen afterward." : "Only the first one is needed. Turn on the rest now or later in Settings."}</p>
-    <div className="conns setup-steps">{steps.map(([title, what, action], i) => <div key={title} className="conn setup-step" data-state={done[i] ? "ready" : undefined}>
+    <p>{rechecking ? WIN ? "Mosaic needs to confirm folder access after this update. Your terminals reopen afterward." : "macOS needs you to confirm folder access again after this update. Your terminals reopen afterward." : "Only the first one is needed. Turn on the rest now or later in Settings."}</p>
+    <div className="conns setup-steps">{steps.map(([title, what, action], i) => HIDDEN.includes(i) ? null : <div key={title} className="conn setup-step" data-state={done[i] ? "ready" : undefined}>
       <div className="row-text"><b>{title}</b><small>{what}</small></div>
       {done[i] ? <span className="conn-ok"><G n="check" /><span>On</span></span> : <button className={i === 0 ? "btn btn-main" : "btn"} disabled={busy} onClick={() => void run(i)}>{waits(i) ? "Check again" : action}</button>}
     </div>)}</div>
     {error && <p className="setup-error" role="alert">{error}</p>}
-    <div className="sheet-do"><button className="btn btn-quiet" disabled={busy} onClick={() => requiredReady ? void run() : onDone(true)}>{requiredReady ? (count < steps.length ? "Turn on the rest" : "Check again") : "Skip for now"}</button><button className="btn btn-main" disabled={busy} onClick={() => requiredReady ? onDone(false) : void run(0)}>{busy ? "Waiting for macOS" : requiredReady ? "Open Mosaic" : "Allow my folders"}</button></div>
+    <div className="sheet-do"><button className="btn btn-quiet" disabled={busy} onClick={() => requiredReady ? void run() : onDone(true)}>{requiredReady ? (SHOWN.some(i => !done[i]) ? "Turn on the rest" : "Check again") : "Skip for now"}</button><button className="btn btn-main" disabled={busy} onClick={() => requiredReady ? onDone(false) : void run(0)}>{busy ? (WIN ? "Working…" : "Waiting for macOS") : requiredReady ? "Open Mosaic" : "Allow my folders"}</button></div>
   </section></div>;
 }

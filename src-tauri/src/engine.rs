@@ -45,6 +45,29 @@ struct ExitEvent<'a> {
 
 // An app opened from the Dock gets almost no PATH, so ask the user's own login
 // shell once. Interactive too: nvm and friends are usually set up in .zshrc.
+#[cfg(windows)]
+const SEP: char = ';';
+#[cfg(not(windows))]
+const SEP: char = ':';
+
+// Windows apps get the full user PATH from Explorer, so there is no shell to ask.
+#[cfg(windows)]
+pub fn user_path() -> &'static str {
+    static PATH: OnceLock<String> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let mut dirs: Vec<String> = std::env::var("PATH").unwrap_or_default().split(SEP).map(str::to_string).collect();
+        if let Some(home) = dirs::home_dir() {
+            for d in [".local\\bin", ".bun\\bin", ".opencode\\bin", ".grok\\bin", "AppData\\Roaming\\npm", "AppData\\Local\\agy\\bin"] {
+                dirs.push(home.join(d).to_string_lossy().into_owned());
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        dirs.retain(|d| !d.is_empty() && seen.insert(d.to_lowercase()));
+        dirs.join(";")
+    })
+}
+
+#[cfg(not(windows))]
 pub fn user_path() -> &'static str {
     static PATH: OnceLock<String> = OnceLock::new();
     PATH.get_or_init(|| {
@@ -64,6 +87,7 @@ pub fn user_path() -> &'static str {
     })
 }
 
+#[cfg(not(windows))]
 fn shell_path() -> Option<String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
     let mut child = Command::new(shell)
@@ -94,8 +118,53 @@ fn shell_path() -> Option<String> {
     path
 }
 
+#[cfg(not(windows))]
 pub fn find_tool(name: &str) -> Option<PathBuf> {
     user_path().split(':').map(|d| Path::new(d).join(name)).find(|p| p.is_file())
+}
+
+// npm leaves both `codex` (a sh script) and `codex.cmd` side by side: only the
+// .exe/.cmd ones run on Windows.
+#[cfg(windows)]
+pub fn find_tool(name: &str) -> Option<PathBuf> {
+    user_path().split(SEP)
+        .flat_map(|d| ["exe", "cmd", "bat"].map(|e| Path::new(d).join(format!("{name}.{e}"))))
+        .find(|p| p.is_file())
+}
+
+/// A Command that runs the tool at `path`. On Windows an npm .cmd shim is run as
+/// `node script.js` instead: cmd.exe would mangle JSON and multi-line arguments.
+pub fn tool_command(path: &Path) -> Command {
+    #[cfg(windows)]
+    {
+        let mut c = match npm_shim(path) {
+            Some(target) if target.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) => Command::new(target),
+            Some(script) => match find_node(path) { Some(node) => { let mut c = Command::new(node); c.arg(script); c } None => Command::new(path) },
+            None => Command::new(path),
+        };
+        crate::platform::no_window(&mut c);
+        c
+    }
+    #[cfg(not(windows))]
+    Command::new(path)
+}
+
+#[cfg(windows)]
+fn npm_shim(path: &Path) -> Option<PathBuf> {
+    if !path.extension()?.eq_ignore_ascii_case("cmd") { return None; }
+    let text = std::fs::read_to_string(path).ok()?;
+    // The last quoted "%dp0%\..." is what the shim runs; earlier ones name node.exe.
+    let start = text.rfind("\"%dp0%\\")? + 7;
+    let end = start + text[start..].find('"')?;
+    let target = path.parent()?.join(&text[start..end]);
+    let ext = target.extension()?.to_string_lossy().to_lowercase();
+    (target.is_file() && ["js", "cjs", "mjs", "exe"].contains(&ext.as_str())).then_some(target)
+}
+
+#[cfg(windows)]
+fn find_node(shim: &Path) -> Option<PathBuf> {
+    let node = shim.parent()?.join("node.exe");
+    if node.is_file() { Some(node) } else { find_tool("node") }
 }
 
 fn binary_for(provider: &str) -> Option<&'static str> {
@@ -121,7 +190,7 @@ fn signed_in(provider: &str, path: &Path) -> bool {
     let Some(home) = dirs::home_dir() else { return false };
     match provider {
         // Claude keeps its login in the keychain, so ask it.
-        "claude" => Command::new(path)
+        "claude" => tool_command(path)
             .args(["auth", "status"])
             .env("PATH", user_path())
             .stdin(Stdio::null())
@@ -246,6 +315,9 @@ fn build_args(o: &StartOptions) -> Result<(Vec<String>, Vec<(&'static str, Strin
 // Links, not copies: sign-in, history and settings stay one and the same.
 fn codex_home() -> Result<(PathBuf, PathBuf), String> {
     let real = std::env::var_os("CODEX_HOME").map(PathBuf::from).or_else(|| Some(dirs::home_dir()?.join(".codex"))).ok_or("no home folder")?;
+    #[cfg(windows)]
+    return Ok((real.clone(), real));
+    #[allow(unreachable_code)]
     let ours = dirs::data_dir().ok_or("no home folder")?.join("Mosaic/codex-home");
     link_home(&real, &ours).map_err(|e| format!("GPT's safety settings could not be prepared: {e}"))?;
     Ok((real, ours))
@@ -271,8 +343,9 @@ fn link_home(real: &Path, ours: &Path) -> std::io::Result<()> {
     if rules.is_symlink() { std::fs::remove_file(&rules)?; } else if rules.exists() { std::fs::remove_dir_all(&rules)?; }
     Ok(())
 }
+// Windows can't symlink without admin rights, so GPT uses its own home there.
 #[cfg(not(unix))]
-fn link_home(_: &Path, _: &Path) -> std::io::Result<()> { Err(std::io::Error::other("not supported here yet")) }
+fn link_home(_: &Path, _: &Path) -> std::io::Result<()> { Ok(()) }
 
 pub fn expand(path: &str) -> PathBuf {
     match (path.strip_prefix("~"), dirs::home_dir()) {
@@ -312,6 +385,8 @@ fn stop(child: &Arc<Mutex<Child>>) {
         }
         let _ = Command::new("/bin/kill").args(["-KILL", "--", &format!("-{}", c.id())]).stderr(Stdio::null()).status();
     }
+    #[cfg(windows)]
+    crate::platform::kill_tree(c.id());
     let _ = c.kill();
     let _ = c.wait();
 }
@@ -330,7 +405,7 @@ pub async fn engine_start(id: String, options: StartOptions, app: AppHandle, eng
     }
     let (args, env) = build_args(&options)?;
 
-    let mut cmd = Command::new(&path);
+    let mut cmd = tool_command(&path);
     cmd.args(&args)
         .current_dir(&cwd)
         .env("PATH", user_path())

@@ -1,0 +1,93 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Mosaic Voice</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600&display=swap" rel="stylesheet" />
+<style>
+  /* Windows twin of the Mac bubble (src-tauri/voice/Sources/MosaicVoice/Overlay.swift), Lit glass tokens. */
+  :root {
+    --lead: #0b0a09; --smoke: #0e0b09; --edge: #3a3028; --cream: #f4eee4; --dim: #c4baab;
+    --opal: linear-gradient(135deg, #f6f3eb, #b9b4a8); --amber: linear-gradient(135deg, #ffcb62, #cc7410);
+    --ruby: linear-gradient(135deg, #f4606a, #a81e2a);
+  }
+  html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; cursor: default; }
+  body { font: 13px "DM Sans", "Segoe UI", sans-serif; color: var(--cream); }
+  #wrap { display: inline-block; padding: 2px; }
+  .pill {
+    display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; box-sizing: border-box;
+    background: var(--smoke); border: 1px solid var(--edge); border-radius: 999px; box-shadow: 0 0 0 2px var(--lead);
+    white-space: nowrap;
+  }
+  .pill.small { height: 14px; gap: 2.5px; }
+  .pill.small.hover { height: 22px; }
+  .tiles { display: flex; align-items: center; height: 28px; }
+  .t { border-radius: 2px; transition: height 80ms ease-out, opacity 80ms ease-out; }
+  .opal { background: var(--opal); } .amber { background: var(--amber); } .ruby { background: var(--ruby); }
+  .hint { font-size: 11px; color: var(--dim); }
+  .btn { width: 24px; height: 24px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: #241c17; color: var(--dim); font-size: 12px; }
+  .btn.stop { background: var(--ruby); }
+  .sq { width: 8px; height: 8px; border-radius: 1.5px; background: var(--cream); }
+</style>
+</head>
+<body>
+<div id="wrap"></div>
+<script>
+  const wrap = document.getElementById("wrap");
+  const invoke = (cmd, args) => window.__TAURI_INTERNALS__?.invoke(cmd, args).catch(() => {});
+  let mode = "ready", hover = false, levels = Array(14).fill(0.1), anim = 0;
+
+  const tile = (cls, w, h, lit) => `<i class="t ${cls}" style="width:${w}px;height:${h}px;opacity:${0.25 + 0.75 * lit}"></i>`;
+  const tiles = (ls, cls, w, gap) => `<div class="tiles" style="gap:${gap}px">${ls.map(l => tile(cls, w, 6 + 20 * l, l)).join("")}</div>`;
+
+  function render() {
+    cancelAnimationFrame(anim);
+    let html;
+    switch (mode) {
+      case "listening": html = `<div class="pill"><div style="padding:0 8px">${tiles(levels, "opal", 8, 3.5)}</div></div>`; break;
+      case "handsFree":
+        html = `<div class="pill"><button class="btn" data-act="cancel">✕</button>${tiles(levels.slice(-13), "amber", 9, 4)}<button class="btn stop" data-act="stop"><span class="sq"></span></button></div>`; break;
+      case "writing": html = `<div class="pill"><div class="tiles writing" style="gap:3px;padding:0 6px"></div></div>`; break;
+      case "nothing": html = `<div class="pill">${tile("ruby", 14, 14, 1)}<span>Didn’t catch that</span></div>`; break;
+      case "loading": html = `<div class="pill">${tile("amber", 14, 14, 1)}<span>Getting voice ready…</span></div>`; break;
+      default:
+        html = `<div class="pill small${hover ? " hover" : ""}">${hover ? `<span class="hint">hold Right Alt</span>` : Array(6).fill(tile("opal", 5, 6, 0.35)).join("")}</div>`;
+    }
+    wrap.innerHTML = html;
+    if (mode === "writing") spin();
+  }
+
+  // Amber tiles sweeping back and forth while the words are written.
+  function spin() {
+    const el = wrap.querySelector(".writing");
+    if (!el) return;
+    const p = (Math.sin(performance.now() / 1000 * 2.4) * 0.5 + 0.5) * 7;
+    el.innerHTML = Array.from({ length: 8 }, (_, i) => tile("amber", 8, 10, Math.max(0.2, 1 - Math.abs(i - p) / 3.5))).join("");
+    anim = requestAnimationFrame(spin);
+  }
+
+  // Only the live tiles change while you talk; rebuilding the pill would flicker.
+  function updateLevels() {
+    const ts = wrap.querySelectorAll(".tiles .t");
+    const ls = mode === "handsFree" ? levels.slice(-13) : levels;
+    ts.forEach((t, i) => { const l = ls[i] ?? 0.1; t.style.height = `${6 + 20 * l}px`; t.style.opacity = 0.25 + 0.75 * l; });
+  }
+
+  window.mosaicVoice = {
+    mode(m) { mode = m; if (m === "listening" || m === "handsFree") levels = Array(14).fill(0.1); render(); },
+    level(l) { levels.shift(); levels.push(Math.min(1, Math.max(0, l))); if (mode === "listening" || mode === "handsFree") updateLevels(); },
+  };
+
+  wrap.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b) invoke("voice_bubble", { action: b.dataset.act }); });
+  wrap.addEventListener("mouseenter", () => { hover = true; if (mode === "ready") render(); });
+  wrap.addEventListener("mouseleave", () => { hover = false; if (mode === "ready") render(); });
+
+  // The window is sized to the pill so the empty space around it never blocks clicks.
+  new ResizeObserver(() => {
+    const r = wrap.getBoundingClientRect();
+    invoke("voice_bubble", { action: "size", width: Math.ceil(r.width), height: Math.ceil(r.height) });
+  }).observe(wrap);
+  render();
+</script>
+</body>
+</html>

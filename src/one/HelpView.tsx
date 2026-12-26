@@ -7,7 +7,9 @@ const TRY: { title: string; what: string; text?: string; mode?: "ask" | "everyon
   { title: "Make a picture", what: "Describe it. It's included with a ChatGPT plan.", text: "A red lighthouse at dusk, painted in gouache", mode: "picture" },
   { title: "Give your team a job", what: "AI teammates work through tasks by themselves and come back when they need you.", go: "team" },
 ];
-const KEYS = [["⌘ K", "Find anything"], ["⌘ N", "Start something new"], ["⌘ ,", "Settings"], ["⌘ ⇧ S", "Tuck Mosaic into the corner, and bring it back"], ["fn", "Hold to talk instead of typing, in any app"], ["Return", "Send. Shift and Return starts a new line"]];
+const WIN = navigator.userAgent.includes("Windows");
+const M = WIN ? "Ctrl" : "⌘", S = WIN ? "Shift" : "⇧";
+const KEYS = [[`${M} K`, "Find anything"], [`${M} N`, "Start something new"], [`${M} ,`, "Settings"], [`${M} ${S} S`, "Tuck Mosaic into the corner, and bring it back"], [WIN ? "Right Alt" : "fn", "Hold to talk instead of typing, in any app"], ["Return", "Send. Shift and Return starts a new line"]];
 
 const LEVELS = [
   { name: "Only look", icon: "eye", what: "It can read and answer. It can't change a thing." },

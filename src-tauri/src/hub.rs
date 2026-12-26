@@ -252,7 +252,7 @@ pub async fn past_read(provider: String, path: String) -> Result<Vec<Said>, Stri
 fn curl(args: &[&str], headers: &[String], seconds: u32) -> Result<(u16, Vec<u8>), String> {
     let time = seconds.to_string();
     // Headers go through stdin so keys never show up in `ps`.
-    let mut child = Command::new("/usr/bin/curl")
+    let mut child = crate::platform::no_window(&mut Command::new(if cfg!(windows) { "curl.exe" } else { "/usr/bin/curl" }))
         .args(["-sS", "--max-time", &time, "-H", "@-", "-w", "\n%{http_code}"])
         .args(args)
         .stdin(Stdio::piped())
@@ -310,8 +310,7 @@ fn photo_dir() -> Result<PathBuf, String> {
 }
 
 fn sips_jpeg(from: &Path, to: &Path, size: u32) -> Result<(), String> {
-    let out = Command::new("sips").args(["-s", "format", "jpeg", "-s", "formatOptions", "84", "-Z", &size.to_string()]).arg(from).arg("--out").arg(to).output().map_err(|e| e.to_string())?;
-    if out.status.success() { Ok(()) } else { Err("That file isn't a picture Mosaic can use.".into()) }
+    crate::platform::resize_image(from, to, size, true).map_err(|_| "That file isn't a picture Mosaic can use.".into())
 }
 
 #[tauri::command]
@@ -404,7 +403,7 @@ pub async fn file_info(paths: Vec<String>, base: Option<String>, app: AppHandle)
 pub async fn reveal_path(path: String) -> Result<(), String> {
     let p = expand(&path);
     if !p.exists() { return Err("That file isn't there any more.".into()); }
-    blocking(move || Command::new("/usr/bin/open").arg("-R").arg(p).status().map(|_| ()).map_err(|e| e.to_string())).await
+    blocking(move || crate::platform::reveal(&p)).await
 }
 
 fn clean_name(name: &str) -> String {
@@ -660,7 +659,7 @@ pub async fn zen_start() -> Result<(), String> {
         }
         let dir = zen_dir().ok_or("Zen Studio isn't on this computer.")?;
         let npm = find_tool("npm").ok_or("Zen Studio needs Node.js, and it isn't installed.")?;
-        let mut cmd = Command::new(npm);
+        let mut cmd = crate::engine::tool_command(&npm);
         cmd.args(["run", "dev", "--", "-p", "3003"]).current_dir(dir).env("PATH", user_path()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
         #[cfg(unix)]
         {
@@ -679,6 +678,8 @@ pub fn zen_stop() {
         if matches!(c.try_wait(), Ok(None)) {
             #[cfg(unix)]
             let _ = Command::new("/bin/kill").args(["-TERM", "--", &format!("-{}", c.id())]).stderr(Stdio::null()).status();
+            #[cfg(windows)]
+            crate::platform::kill_tree(c.id());
             let _ = c.kill();
         }
     }

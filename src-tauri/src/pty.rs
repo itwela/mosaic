@@ -109,13 +109,27 @@ impl PtyManager {
             })
             .map_err(|e| e.to_string())?;
 
+        #[cfg(not(windows))]
         let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+        // Windows has no $SHELL or /bin/zsh: use PowerShell 7 if installed,
+        // else Windows PowerShell, else %COMSPEC%. portable-pty uses ConPTY.
+        #[cfg(windows)]
+        let shell = ["pwsh.exe", "powershell.exe"]
+            .iter()
+            .find(|exe| std::process::Command::new("where.exe").arg(exe)
+                .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
+                .status().map(|s| s.success()).unwrap_or(false))
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| std::env::var("COMSPEC").unwrap_or_else(|_| "cmd.exe".to_string()));
         // Spawn a login shell (-l). Mosaic used to start a plain non-login zsh,
         // which sources .zshenv/.zshrc but SKIPS .zprofile — so the Homebrew
         // PATH setup (brew shellenv → /opt/homebrew/bin) never ran, and things
         // like rbenv and opencode were "command not found" only inside Mosaic.
         let mut cmd = CommandBuilder::new(&shell);
+        #[cfg(not(windows))]
         cmd.arg("-l");
+        #[cfg(windows)]
+        if shell.to_lowercase().contains("powershell") || shell.to_lowercase().contains("pwsh") { cmd.arg("-NoLogo"); }
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         // Mosaic is its own terminal, not Apple Terminal. The shell inherits
@@ -131,6 +145,12 @@ impl PtyManager {
         // Inherit HOME and USER so the prompt resolves correctly
         if let Ok(home) = std::env::var("HOME") { cmd.env("HOME", home); }
         if let Ok(user) = std::env::var("USER") { cmd.env("USER", user); }
+        #[cfg(windows)]
+        for k in ["USERPROFILE", "USERNAME", "PATH", "SYSTEMROOT", "APPDATA", "LOCALAPPDATA"] {
+            if let Ok(v) = std::env::var(k) { cmd.env(k, v); }
+        }
+        #[cfg(windows)]
+        if cwd.is_none() { if let Ok(h) = std::env::var("USERPROFILE") { cmd.cwd(h); } }
         if let Some(dir) = cwd {
             cmd.cwd(dir);
         }

@@ -651,7 +651,7 @@ pub async fn antigravity_login() -> Result<(), String> {
                 ("state", &state),
             ])
         );
-        Command::new("open").arg(&url).spawn().map_err(|e| e.to_string())?;
+        crate::platform::open(&url)?;
 
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);

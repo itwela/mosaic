@@ -5,6 +5,9 @@ import { G, note, Pop, Switch } from "../one/bits";
 import { Markdown } from "../one/markdown";
 import { draft, goTo } from "../one/store";
 
+// Meeting capture isn't built for Windows yet; dictation is.
+const WIN = navigator.userAgent.includes("Windows");
+
 type Item = { id: string; title: string; app: string; startedAt: string; minutes: number; client?: string | null };
 type Line = { speaker: string; text: string; start: number };
 type Meeting = Item & { endedAt: string; summary: string; lines: Line[] };
@@ -90,7 +93,7 @@ export default function MeetingsView({ visible, openId }: { visible: boolean; op
     <header className="bar" data-tauri-drag-region>
       <button className="btn-round meet-back" onClick={back} aria-label="Back to all meetings"><G n="left" /></button>
       <h1 className="bar-title">Meetings</h1>
-      <div className="bar-do"><button className={rec ? "btn" : "btn btn-main"} data-recording={rec || undefined} onClick={toggleNotes}><G n={rec ? "stop" : "mic"} s={18} />{rec ? "Stop taking notes" : "Take notes"}</button></div>
+      <div className="bar-do">{!WIN && <button className={rec ? "btn" : "btn btn-main"} data-recording={rec || undefined} onClick={toggleNotes}><G n={rec ? "stop" : "mic"} s={18} />{rec ? "Stop taking notes" : "Take notes"}</button>}</div>
     </header>
     <div className="meet-cols">
       <aside className="block meet-list">
@@ -100,7 +103,7 @@ export default function MeetingsView({ visible, openId }: { visible: boolean; op
             <button className="meet-group" aria-expanded={!(shut.has(g.id) && !q)} onClick={() => toggleGroup(g.id)}><span className="clip-text">{g.name}</span><small>{g.rows.length}</small><G n="down" s={16} className="turnable" /></button>
             {!(shut.has(g.id) && !q) && g.rows.map((i) => <button key={i.id} className="row" aria-pressed={i.id === sel} onClick={() => { setSel(i.id); setTab("summary"); setReading(true); }}><span className="row-text"><b>{i.title || "Untitled"}</b><small>{when(i.startedAt)}{i.minutes ? `, ${i.minutes} min` : ""}</small></span></button>)}
           </section>)}
-          {!shown.length && <p className="block-say">{items.length ? "Nothing matches that." : "When a call starts in Zoom, Meet, Teams, FaceTime, Slack or Discord, Mosaic asks if you want notes. They stay on this computer."}</p>}
+          {!shown.length && <p className="block-say">{items.length ? "Nothing matches that." : WIN ? "Meeting notes are coming to Windows. Hold Right Alt anywhere to dictate." : "When a call starts in Zoom, Meet, Teams, FaceTime, Slack or Discord, Mosaic asks if you want notes. They stay on this computer."}</p>}
         </div>
       </aside>
       <section className="block meet-note">

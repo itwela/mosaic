@@ -58,8 +58,7 @@ pub async fn screenshot_thumbnail(path: String, size: Option<u32>) -> Result<Str
         std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
         let output = cache.join(format!("{:x}.png", hash.finish()));
         if !output.exists() {
-            let result = std::process::Command::new("sips").args(["-s", "format", "png", "-Z", &size.to_string(), &path, "--out"]).arg(&output).output().map_err(|e| e.to_string())?;
-            if !result.status.success() { return Err(String::from_utf8_lossy(&result.stderr).into_owned()); }
+            crate::platform::resize_image(std::path::Path::new(&path), &output, size, false)?;
         }
         let bytes = std::fs::read(output).map_err(|e| e.to_string())?;
         Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))

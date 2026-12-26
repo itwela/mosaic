@@ -37,6 +37,21 @@ tauri-plugin-global-shortcut = "2"
 toml_edit = "0.20.2"
 llama-cpp-2 = "0.1.161"
 
+# Windows Voice: Right Alt hook, mic, Parakeet speech engine, paste.
+[target.'cfg(target_os = "windows")'.dependencies]
+transcribe-rs = { version = "0.3.12", features = ["onnx"] }
+# transcribe-rs 0.3.12 is written against this ort pre-release; newer rc's change the API.
+ort = "=2.0.0-rc.12"
+cpal = "0.15"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "tiff", "bmp"] }
+windows = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_System_DataExchange",
+  "Win32_System_Registry",
+] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 llama-cpp-2 = { version = "0.1.161", features = ["metal"] }
 objc2 = "0.6"

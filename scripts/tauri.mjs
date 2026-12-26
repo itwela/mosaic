@@ -19,7 +19,9 @@ if (process.platform === 'darwin' && args[0] === 'build') {
     process.exit(1);
   }
 }
-const result = spawnSync(path.join(root, 'node_modules/.bin/tauri'), args, { cwd: root, env, stdio: 'inherit' });
+// npm's Windows shim is tauri.cmd, and .cmd files only run through a shell.
+const win = process.platform === 'win32';
+const result = spawnSync(path.join(root, 'node_modules/.bin', win ? 'tauri.cmd' : 'tauri'), args, { cwd: root, env, stdio: 'inherit', shell: win });
 if (result.error) throw result.error;
 if (install && process.platform === 'darwin' && args[0] === 'build' && result.status === 0) {
   const builtApp = path.join(root, 'src-tauri/target/release/bundle/macos/mosaic.app');

@@ -2,10 +2,13 @@
 //!
 //! - Mac: the `mosaic-voice` helper (Swift, src-tauri/voice) owns the fn key, the mic, Apple's
 //!   on-device speech engine, system audio, meeting detection and the bubble. It sends raw text here.
-//! - Windows: not built yet (Right Alt + Parakeet + WASAPI); see the TODO in `start`.
+//! - Windows: `win.rs`, in process: Right Alt, the mic, Parakeet (on this PC), the bubble and paste.
+//!   Meeting notes are not built for Windows yet.
 //! - Here (both): the cleanup model (writer.rs), meeting summaries, and the saved notes (text only).
 
 pub mod writer;
+#[cfg(target_os = "windows")]
+mod win;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -107,12 +110,18 @@ enum Job {
 
 pub struct Voice {
     stdin: Mutex<Option<ChildStdin>>,
+    /// Windows: commands go to the in-process voice engine instead of a helper's stdin.
+    local: Mutex<Option<Sender<Value>>>,
     jobs: Mutex<Option<Sender<Job>>>,
     perm_waiters: Mutex<Vec<(String, Sender<bool>)>>,
 }
 
 impl Voice {
     fn send(&self, v: Value) {
+        if let Some(tx) = self.local.lock().unwrap().as_ref() {
+            let _ = tx.send(v);
+            return;
+        }
         if let Some(s) = self.stdin.lock().unwrap().as_mut() {
             let _ = writeln!(s, "{v}");
             let _ = s.flush();
@@ -138,7 +147,10 @@ fn spawn_writer(app: AppHandle, voice: Arc<Voice>) -> Sender<Job> {
         if !model_path.exists() {
             let _ = app.emit("voice-status", json!({"state": "downloading"}));
             let part = dir.join(format!("{}.part", writer::MODEL_FILE));
-            let ok = Command::new("curl")
+            let mut curl = Command::new("curl");
+            #[cfg(windows)]
+            std::os::windows::process::CommandExt::creation_flags(&mut curl, 0x0800_0000); // no console window
+            let ok = curl
                 .args(["-sfL", "-o"])
                 .arg(&part)
                 .arg(writer::MODEL_URL)
@@ -229,7 +241,7 @@ fn chrono_secs(s: &str) -> Option<i64> {
 }
 
 pub fn start(app: &AppHandle) {
-    let voice = Arc::new(Voice { stdin: Mutex::new(None), jobs: Mutex::new(None), perm_waiters: Mutex::new(Vec::new()) });
+    let voice = Arc::new(Voice { stdin: Mutex::new(None), local: Mutex::new(None), jobs: Mutex::new(None), perm_waiters: Mutex::new(Vec::new()) });
     app.manage(voice.clone());
     let tx = spawn_writer(app.clone(), voice.clone());
     *voice.jobs.lock().unwrap() = Some(tx);
@@ -298,11 +310,24 @@ pub fn start(app: &AppHandle) {
 
     #[cfg(target_os = "windows")]
     {
-        // TODO(windows): Right Alt hold / double-tap (WH_KEYBOARD_LL), cpal mic + WASAPI loopback,
-        // Parakeet TDT 0.6B v3 through transcribe-rs, mic-in-use detection from the
-        // CapabilityAccessManager ConsentStore, and a non-activating overlay window.
-        eprintln!("[voice] Windows voice input is not built yet");
+        // TODO(windows, meetings): WASAPI loopback for the other side of a call, and mic-in-use
+        // detection from the CapabilityAccessManager ConsentStore.
+        win::start(app, voice.clone());
     }
+}
+
+/// Cleanup request from the Windows engine: same path the Mac helper's "dictation-raw" takes.
+#[cfg(target_os = "windows")]
+fn request_cleanup(voice: &Voice, id: i64, text: String) -> bool {
+    voice.jobs.lock().unwrap().as_ref().is_some_and(|tx| tx.send(Job::Cleanup { id, text }).is_ok())
+}
+
+#[tauri::command]
+pub fn voice_bubble(app: AppHandle, action: String, width: Option<f64>, height: Option<f64>) {
+    #[cfg(target_os = "windows")]
+    win::bubble_action(&app, &action, width, height);
+    #[cfg(not(target_os = "windows"))]
+    let _ = (app, action, width, height);
 }
 
 #[tauri::command]
@@ -369,15 +394,29 @@ pub fn voice_look(state: tauri::State<'_, Arc<Voice>>, press: String, link: Stri
 /// With `request`, macOS's prompt (or the right Settings page) is shown first.
 #[tauri::command]
 pub async fn voice_permission(state: tauri::State<'_, Arc<Voice>>, kind: String, request: bool) -> Result<bool, String> {
-    if !cfg!(target_os = "macos") {
-        return Ok(true);
+    #[cfg(target_os = "macos")]
+    {
+        let (tx, rx) = channel::<bool>();
+        state.perm_waiters.lock().unwrap().push((kind.clone(), tx));
+        state.send(json!({"cmd": "perm", "kind": kind, "request": request}));
+        // The mic prompt waits for the person to answer, so allow plenty of time.
+        let wait = if request { 120 } else { 5 };
+        tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(wait)).unwrap_or(false))
+            .await
+            .map_err(|e| e.to_string())
     }
-    let (tx, rx) = channel::<bool>();
-    state.perm_waiters.lock().unwrap().push((kind.clone(), tx));
-    state.send(json!({"cmd": "perm", "kind": kind, "request": request}));
-    // The mic prompt waits for the person to answer, so allow plenty of time.
-    let wait = if request { 120 } else { 5 };
-    tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(wait)).unwrap_or(false))
-        .await
-        .map_err(|e| e.to_string())
+    #[cfg(target_os = "windows")]
+    {
+        // Windows needs no Accessibility grant for the key hook or paste, and meeting
+        // audio isn't built here yet; only the microphone privacy switch matters.
+        let _ = state;
+        if kind != "microphone" { return Ok(true); }
+        if !win::mic_allowed() && request { win::open_mic_settings(); }
+        Ok(win::mic_allowed())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (state, kind, request);
+        Ok(true)
+    }
 }
