@@ -9,7 +9,7 @@
 
 use super::{data_dir, request_cleanup, Voice};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use transcribe_rs::onnx::parakeet::{ParakeetModel, ParakeetParams};
 use transcribe_rs::onnx::Quantization;
 use windows::core::HSTRING;
@@ -30,10 +30,16 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL,
     VK_ESCAPE, VK_LCONTROL, VK_RMENU,
 };
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
+use windows::Win32::UI::Accessibility::{
+    CUIAutomation, IUIAutomation, UIA_ComboBoxControlTypeId, UIA_DocumentControlTypeId, UIA_EditControlTypeId,
+};
+use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetMessageW, GetWindowLongPtrW, SetWindowLongPtrW, SetWindowsHookExW, ShowWindow,
-    TranslateMessage, GWL_EXSTYLE, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG, SW_SHOWNOACTIVATE, WH_KEYBOARD_LL,
-    WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowLongPtrW, SetTimer, SetWindowLongPtrW, SetWindowsHookExW,
+    ShowWindow, TranslateMessage, UnhookWindowsHookEx, GWL_EXSTYLE, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG,
+    SW_SHOWNOACTIVATE, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
 };
 
 const MODEL_NAME: &str = "parakeet-tdt-0.6b-v3-int8";
@@ -89,6 +95,13 @@ struct Engine {
     next_id: AtomicI64,
     last_level: Mutex<Instant>,
     bubble_size: Mutex<(f64, f64)>,
+    /// The last thing you said, kept until you say something else (in memory only).
+    last: Mutex<Option<String>>,
+    /// The print's colours from Mosaic (voice_look), kept in look.json for the next start.
+    look: Mutex<Option<Value>>,
+    began: Mutex<Instant>,
+    /// Words handed to Mosaic's own window to place (see deliver), until it says where they went.
+    handoff: Mutex<Option<String>>,
 }
 
 static ENGINE: OnceLock<Arc<Engine>> = OnceLock::new();
@@ -107,6 +120,10 @@ pub fn start(app: &AppHandle, voice: Arc<Voice>) {
         next_id: AtomicI64::new(1),
         last_level: Mutex::new(Instant::now()),
         bubble_size: Mutex::new((90.0, 18.0)),
+        last: Mutex::new(None),
+        look: Mutex::new(std::fs::read_to_string(data_dir().join("look.json")).ok().and_then(|s| serde_json::from_str(&s).ok())),
+        began: Mutex::new(Instant::now()),
+        handoff: Mutex::new(None),
     });
     if ENGINE.set(engine.clone()).is_err() { return; }
 
@@ -129,10 +146,16 @@ pub fn start(app: &AppHandle, voice: Arc<Voice>) {
 /// Replies from Mosaic's core, sent with Voice::send (the Mac helper reads them on stdin).
 fn commands(rx: Receiver<Value>) {
     for v in rx {
-        if v["cmd"].as_str() == Some("paste") {
-            if let Some(e) = ENGINE.get() {
-                e.deliver(v["id"].as_i64().unwrap_or(-1), v["text"].as_str().unwrap_or_default().to_string());
+        let Some(e) = ENGINE.get() else { continue };
+        match v["cmd"].as_str() {
+            Some("paste") => e.deliver(v["id"].as_i64().unwrap_or(-1), v["text"].as_str().unwrap_or_default().to_string()),
+            Some("look") => {
+                let look = json!({"press": v["press"], "link": v["link"], "paper": v["paper"], "night": v["night"]});
+                let _ = std::fs::write(data_dir().join("look.json"), look.to_string());
+                *e.look.lock().unwrap() = Some(look);
+                e.push_look();
             }
+            _ => {}
         }
     }
 }
@@ -149,7 +172,11 @@ impl Engine {
     }
 
     fn start_dictation(self: &Arc<Self>) {
-        if self.busy.load(Ordering::SeqCst) || self.recording.lock().unwrap().is_some() { return; }
+        if self.busy.load(Ordering::SeqCst) || self.recording.lock().unwrap().is_some() {
+            // Say why, so a stuck state shows up in voice.log instead of looking like a dead key.
+            return log(&format!("dictation refused · still writing the last one={}", self.busy.load(Ordering::SeqCst)));
+        }
+        *self.began.lock().unwrap() = Instant::now();
         place_bubble(&self.app);
         self.set_mode("listening");
         let me = self.clone();
@@ -169,6 +196,7 @@ impl Engine {
         self.busy.store(true, Ordering::SeqCst);
         self.set_mode("writing");
         let me = self.clone();
+        let seconds = self.began.lock().unwrap().elapsed().as_secs_f64();
         thread::spawn(move || {
             let (samples, rate) = rec.stop();
             let audio = to_16k(&samples, rate);
@@ -178,6 +206,9 @@ impl Engine {
             let raw = me.transcribe(&audio);
             log(&format!("words={}", raw.split_whitespace().count()));
             if raw.is_empty() { return me.nothing(); }
+            // The Activity page counts what you said (the Mac does this on "dictation-raw").
+            crate::activity::said(&data_dir(), &raw, seconds);
+            let _ = me.app.emit("activity-words", ());
             let id = me.next_id.fetch_add(1, Ordering::SeqCst);
             me.pending.lock().unwrap().insert(id, raw.clone());
             if !request_cleanup(&me.voice, id, raw.clone()) { return me.deliver(id, raw); }
@@ -209,23 +240,63 @@ impl Engine {
     }
 
     /// Pastes the cleaned (or, after the timeout, raw) words once per dictation.
+    /// Pastes, then keeps the words in the bubble so they can be copied if they had nowhere to go.
     fn deliver(&self, id: i64, text: String) {
         if self.pending.lock().unwrap().remove(&id).is_none() { return; }
-        paste(&self.app, &text);
-        self.busy.store(false, Ordering::SeqCst);
-        self.set_mode("ready");
+        *self.last.lock().unwrap() = Some(text.clone());
+        // Windows doesn't pass keys typed into Mosaic's own window through keyboard hooks, and the
+        // same goes for a synthetic Ctrl+V, so Mosaic places the words itself (voice.ts answers with
+        // where they went). If it doesn't answer, paste the usual way.
+        if mosaic_in_front(&self.app) {
+            *self.handoff.lock().unwrap() = Some(text.clone());
+            let _ = self.app.emit_to("main", "voice-text", json!({ "text": text }));
+            thread::spawn(|| {
+                thread::sleep(Duration::from_millis(1500));
+                if let Some(e) = ENGINE.get() {
+                    if let Some(t) = e.handoff.lock().unwrap().take() { log("Mosaic didn't place the words; pasting"); e.paste_out(&t); }
+                }
+            });
+            return;
+        }
+        self.paste_out(&text);
     }
 
+    /// Mosaic's window says where the words went: "landed", "nowhere" (kept for Copy) or "paste".
+    fn placed(&self, how: &str) {
+        let Some(text) = self.handoff.lock().unwrap().take() else { return };
+        log(&format!("placed in Mosaic · {how}"));
+        match how {
+            "landed" => { self.busy.store(false, Ordering::SeqCst); eval(&self.app, "mosaicVoice.message(true, true)"); }
+            "nowhere" => { self.busy.store(false, Ordering::SeqCst); eval(&self.app, "mosaicVoice.message(false, true)"); }
+            _ => self.paste_out(&text),
+        }
+    }
+
+    fn paste_out(&self, text: &str) {
+        let landed = text_box_has_cursor();
+        paste(&self.app, text);
+        log(&format!("pasted · text box had the cursor={}", match landed { Some(true) => "yes", Some(false) => "no", None => "app would not say" }));
+        self.busy.store(false, Ordering::SeqCst);
+        let p = match landed { Some(true) => "true", Some(false) => "false", None => "null" };
+        eval(&self.app, &format!("mosaicVoice.message({p}, true)"));
+    }
+
+    /// The bubble's Copy buttons: the last message onto the clipboard, to paste anywhere.
+    fn copy_last(&self) {
+        use tauri_plugin_clipboard_manager::ClipboardExt;
+        let Some(text) = self.last.lock().unwrap().clone() else { return };
+        if let Err(e) = self.app.clipboard().write_text(text) { return log(&format!("copy failed: {e}")); }
+        self.set_mode("copied");
+    }
+
+    fn push_look(&self) {
+        if let Some(l) = self.look.lock().unwrap().as_ref() { eval(&self.app, &format!("mosaicVoice.look({l})")); }
+    }
+
+    /// The bubble rests by itself (see voice-bubble.html).
     fn nothing(&self) {
         self.busy.store(false, Ordering::SeqCst);
         self.set_mode("nothing");
-        let app = self.app.clone();
-        thread::spawn(move || {
-            thread::sleep(Duration::from_secs(2));
-            if let Some(e) = ENGINE.get() {
-                if !e.busy.load(Ordering::SeqCst) && e.recording.lock().unwrap().is_none() { eval(&app, "mosaicVoice.mode('ready')"); }
-            }
-        });
     }
 
     fn level(&self, l: f32) {
@@ -368,18 +439,52 @@ fn fire(a: Act) {
     if let Some(tx) = HOOK_TX.get() { let _ = tx.lock().unwrap().send(a); }
 }
 
+/// Windows silently removes a low-level hook that misses LowLevelHooksTimeout, which happens
+/// when the speech or writer model pins every core. So this thread runs time-critical, and while
+/// Right Alt is idle it puts a fresh hook in every few seconds (new one first, so there's no gap).
 fn run_hook() {
+    const REHOOK_MS: u32 = 5_000;
     unsafe {
-        if let Err(e) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) {
-            return log(&format!("could not listen for Right Alt: {e}"));
-        }
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        let mut current = match SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) {
+            Ok(h) => h,
+            Err(e) => return log(&format!("could not listen for Right Alt: {e}")),
+        };
         log("listening for Right Alt");
+        SetTimer(None, 0, REHOOK_MS, None);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            if msg.message == WM_TIMER {
+                let idle = { let k = KEYS.lock().unwrap(); !k.down && matches!(k.state, KeyState::Idle) };
+                if idle {
+                    match SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) {
+                        Ok(fresh) => { let _ = UnhookWindowsHookEx(current); current = fresh; }
+                        Err(e) => log(&format!("could not renew the Right Alt hook: {e}")),
+                    }
+                }
+                continue;
+            }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
     }
+}
+
+/// Right Alt as seen by Mosaic's own page (voice.ts). Windows never shows keys typed into Mosaic's
+/// window to keyboard hooks, so inside Mosaic the page reports them and they drive the same logic.
+pub fn page_key(kind: &str) {
+    match kind {
+        "down" => { key(VK_RMENU.0 as u32, 0, true, false); }
+        "up" => { key(VK_RMENU.0 as u32, 0, false, true); }
+        "escape" => { key(VK_ESCAPE.0 as u32, 0, true, false); }
+        _ => { key(0, 0, true, false); } // another key while holding: Right Alt was a modifier
+    }
+}
+
+/// Whether Mosaic's main window is the one in front.
+fn mosaic_in_front(app: &AppHandle) -> bool {
+    let Some(h) = app.get_webview_window("main").and_then(|w| w.hwnd().ok()) else { return false };
+    unsafe { GetForegroundWindow().0 as isize == h.0 as isize }
 }
 
 /// Runs for every key press system-wide, so it only updates state and hands work off.
@@ -485,6 +590,24 @@ fn paste(app: &AppHandle, text: &str) {
     });
 }
 
+/// Whether the cursor is somewhere that takes typing, from UI Automation's focused element.
+/// None when the app in front won't say in time (the Mac's textBoxHasCursor, 0.5 s like its AX timeout).
+fn text_box_has_cursor() -> Option<bool> {
+    let (tx, rx) = channel();
+    thread::spawn(move || {
+        let r = unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER)
+                .and_then(|a| a.GetFocusedElement())
+                .and_then(|el| el.CurrentControlType())
+                .ok()
+                .map(|t| [UIA_EditControlTypeId, UIA_DocumentControlTypeId, UIA_ComboBoxControlTypeId].contains(&t))
+        };
+        let _ = tx.send(r);
+    });
+    rx.recv_timeout(Duration::from_millis(500)).ok().flatten()
+}
+
 // ───────────────────────────── bubble ─────────────────────────────
 
 fn create_bubble(app: &AppHandle) {
@@ -547,6 +670,12 @@ pub fn bubble_action(_app: &AppHandle, action: &str, width: Option<f64>, height:
         }
         "cancel" => { reset_keys(); e.cancel(); }
         "stop" => { reset_keys(); e.finish(); }
+        "copy" => e.copy_last(),
+        "landed" | "nowhere" | "paste" => e.placed(action),
+        "hello" => {
+            e.push_look();
+            if e.last.lock().unwrap().is_some() { eval(&e.app, "mosaicVoice.last(true)"); }
+        }
         _ => {}
     }
 }

@@ -8,8 +8,10 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { applyTheme, getPrint, getTheme } from "./lib/theme";
 import { hasCurrentSetup, SETUP_RECEIPT_KEY, SetupReceipt } from "./lib/setupIdentity";
+import { installVoice } from "./lib/voice";
 
 applyTheme();
+installVoice();
 
 if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) {
   (await import("./dev/preview")).installPreview();

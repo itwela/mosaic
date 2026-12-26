@@ -384,6 +384,16 @@ pub fn voice_notes(state: tauri::State<'_, Arc<Voice>>, start: bool) {
     state.send(if start { json!({"cmd": "start-notes"}) } else { json!({"cmd": "stop-notes"}) });
 }
 
+/// Right Alt pressed inside Mosaic's own window ("down", "up", "escape", "other"). Windows only:
+/// keys typed into Mosaic never reach the system keyboard hook, so the page reports them.
+#[tauri::command]
+pub fn voice_key(kind: String) {
+    #[cfg(target_os = "windows")]
+    win::page_key(&kind);
+    #[cfg(not(target_os = "windows"))]
+    let _ = kind;
+}
+
 /// The colours of the print on show, for the bubble and cards that float outside the window.
 #[tauri::command]
 pub fn voice_look(state: tauri::State<'_, Arc<Voice>>, press: String, link: String, paper: String, night: bool) {

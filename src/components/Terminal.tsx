@@ -56,6 +56,13 @@ export function terminalTail(id: string, n = 6): string[] | null {
   return live.get(id)?.tail(n) ?? null;
 }
 
+// Which open terminal an element sits in, for voice typing (lib/voice.ts).
+export function terminalAt(node: Node | null): string | null {
+  if (!node) return null;
+  for (const [id, t] of live) if (t.element.contains(node)) return id;
+  return null;
+}
+
 export function adoptTerminal(id: string, host: HTMLElement): boolean {
   const t = live.get(id);
   if (!t) return false;

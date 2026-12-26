@@ -3,31 +3,38 @@
 <head>
 <meta charset="utf-8" />
 <title>Mosaic Voice</title>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,600&display=swap" rel="stylesheet" />
 <style>
-  /* Windows twin of the Mac bubble (src-tauri/voice/Sources/MosaicVoice/Overlay.swift), Lit glass tokens. */
-  :root {
-    --lead: #0b0a09; --smoke: #0e0b09; --edge: #3a3028; --cream: #f4eee4; --dim: #c4baab;
-    --opal: linear-gradient(135deg, #f6f3eb, #b9b4a8); --amber: linear-gradient(135deg, #ffcb62, #cc7410);
-    --ruby: linear-gradient(135deg, #f4606a, #a81e2a);
-  }
+  /* Windows twin of the Mac bubble (src-tauri/voice/Sources/MosaicVoice/Overlay.swift): same states,
+     sizes and words, coloured by the print on show (Mosaic sends it with voice_look). */
+  @font-face { font-family: "Ranade"; font-weight: 500; src: url("/fonts/Ranade-Medium.woff2") format("woff2"); }
+  @font-face { font-family: "Ranade"; font-weight: 700; src: url("/fonts/Ranade-Bold.woff2") format("woff2"); }
+  :root { --main: #2F5FA6; --link: #94B6EE; --pane: #191c23; --raise: #2a2f37; --line: rgba(226,234,248,.16); --ink: #EEF1F5; --ink2: #B9C2CE; }
   html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; cursor: default; }
-  body { font: 13px "DM Sans", "Segoe UI", sans-serif; color: var(--cream); }
-  #wrap { display: inline-block; padding: 2px; }
+  body { font: 500 13.5px "Ranade", "Segoe UI", sans-serif; color: var(--ink); }
+  #wrap { display: inline-block; padding: 4px; }
   .pill {
-    display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; box-sizing: border-box;
-    background: var(--smoke); border: 1px solid var(--edge); border-radius: 999px; box-shadow: 0 0 0 2px var(--lead);
-    white-space: nowrap;
+    display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; box-sizing: border-box;
+    background: var(--pane); border: 1px solid var(--line); border-radius: 999px; white-space: nowrap;
   }
-  .pill.small { height: 14px; gap: 2.5px; }
-  .pill.small.hover { height: 22px; }
-  .tiles { display: flex; align-items: center; height: 28px; }
-  .t { border-radius: 2px; transition: height 80ms ease-out, opacity 80ms ease-out; }
-  .opal { background: var(--opal); } .amber { background: var(--amber); } .ruby { background: var(--ruby); }
-  .hint { font-size: 11px; color: var(--dim); }
-  .btn { width: 24px; height: 24px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: #241c17; color: var(--dim); font-size: 12px; }
-  .btn.stop { background: var(--ruby); }
-  .sq { width: 8px; height: 8px; border-radius: 1.5px; background: var(--cream); }
+  .pill.rest { height: 14px; gap: 4px; }
+  .pill.rest.hover { height: 24px; }
+  .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--link); opacity: .7; }
+  .bars { display: flex; align-items: center; gap: 3px; height: 26px; }
+  .bar { width: 4px; border-radius: 2px; background: var(--link); transition: height 80ms ease-out, opacity 80ms ease-out; }
+  .wdots { display: flex; gap: 4px; padding: 0 8px; }
+  .wdot { width: 6px; height: 6px; border-radius: 50%; background: var(--link); }
+  .small { font-size: 12px; }
+  .say { padding: 0 6px; }
+  .link { font: 700 12px "Ranade", sans-serif; color: var(--link); background: none; border: 0; padding: 0; height: 24px; cursor: pointer; }
+  .round { width: 24px; height: 24px; border-radius: 50%; border: 0; padding: 0; display: grid; place-items: center; background: var(--raise); color: var(--ink2); cursor: pointer; }
+  .round.go { background: var(--main); color: #fff; }
+  .copy {
+    display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 12px; border: 0; border-radius: 999px; cursor: pointer;
+    font: 700 13.5px "Ranade", sans-serif; background: var(--main); color: #fff;
+  }
+  .copy.quiet { background: var(--raise); color: var(--ink); }
+  .msg { margin: 0 -3px; }
+  svg { display: block; }
 </style>
 </head>
 <body>
@@ -35,50 +42,105 @@
 <script>
   const wrap = document.getElementById("wrap");
   const invoke = (cmd, args) => window.__TAURI_INTERNALS__?.invoke(cmd, args).catch(() => {});
-  let mode = "ready", hover = false, levels = Array(14).fill(0.1), anim = 0;
+  // mode: ready | listening | handsFree | writing | nothing | loading | message | copied
+  let mode = "ready", pasted = null, hasLast = false, hover = false, levels = Array(14).fill(0.1), anim = 0, restTimer = 0;
 
-  const tile = (cls, w, h, lit) => `<i class="t ${cls}" style="width:${w}px;height:${h}px;opacity:${0.25 + 0.75 * lit}"></i>`;
-  const tiles = (ls, cls, w, gap) => `<div class="tiles" style="gap:${gap}px">${ls.map(l => tile(cls, w, 6 + 20 * l, l)).join("")}</div>`;
+  const X = `<svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+  const CHECK = `<svg width="11" height="11" viewBox="0 0 11 11"><path d="M2 5.8l2.3 2.3L9 3.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const DOCS = `<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="4" y="4" width="6.5" height="6.5" rx="1.4"/><path d="M8 2.6V2.4A1.4 1.4 0 0 0 6.6 1H2.4A1.4 1.4 0 0 0 1 2.4v4.2A1.4 1.4 0 0 0 2.4 8h.2"/></svg>`;
+
+  const barStyle = l => `height:${4 + 20 * Math.min(1, l)}px;opacity:${0.45 + 0.55 * Math.min(1, l * 1.6)}`;
+  const bars = ls => `<div class="bars">${ls.map(l => `<i class="bar" style="${barStyle(l)}"></i>`).join("")}</div>`;
 
   function render() {
     cancelAnimationFrame(anim);
     let html;
     switch (mode) {
-      case "listening": html = `<div class="pill"><div style="padding:0 8px">${tiles(levels, "opal", 8, 3.5)}</div></div>`; break;
+      case "listening": html = `<div class="pill"><div style="padding:0 8px">${bars(levels)}</div></div>`; break;
       case "handsFree":
-        html = `<div class="pill"><button class="btn" data-act="cancel">✕</button>${tiles(levels.slice(-13), "amber", 9, 4)}<button class="btn stop" data-act="stop"><span class="sq"></span></button></div>`; break;
-      case "writing": html = `<div class="pill"><div class="tiles writing" style="gap:3px;padding:0 6px"></div></div>`; break;
-      case "nothing": html = `<div class="pill">${tile("ruby", 14, 14, 1)}<span>Didn’t catch that</span></div>`; break;
-      case "loading": html = `<div class="pill">${tile("amber", 14, 14, 1)}<span>Getting voice ready…</span></div>`; break;
+        html = `<div class="pill"><button class="round" data-act="cancel" aria-label="Cancel">${X}</button>${bars(levels)}<button class="round go" data-act="stop" aria-label="Finish">${CHECK}</button></div>`; break;
+      case "writing": html = `<div class="pill"><div class="wdots"></div></div>`; break;
+      case "nothing": html = `<div class="pill"><span class="say">Didn’t catch that</span></div>`; break;
+      case "loading": html = `<div class="pill"><span class="say">Getting voice ready…</span></div>`; break;
+      case "copied": html = `<div class="pill"><span class="say">Copied. Paste it anywhere.</span></div>`; break;
+      case "message":
+        html = `<div class="pill"><div class="msg" style="display:flex;align-items:center;gap:10px">
+          <button class="round" data-act="dismiss" aria-label="Close">${X}</button>
+          <span>${pasted === true ? "Pasted" : "Got your message"}</span>
+          <button class="copy${pasted === true ? " quiet" : ""}" data-act="copy" aria-label="Copy your message">${DOCS}Copy</button>
+        </div></div>`; break;
       default:
-        html = `<div class="pill small${hover ? " hover" : ""}">${hover ? `<span class="hint">hold Right Alt</span>` : Array(6).fill(tile("opal", 5, 6, 0.35)).join("")}</div>`;
+        html = hover
+          ? `<div class="pill rest hover" style="gap:10px"><span class="small">Hold Right Alt to talk</span>${hasLast ? `<button class="link" data-act="copy">Copy last message</button>` : ""}</div>`
+          : `<div class="pill rest">${Array(5).fill(`<i class="dot"></i>`).join("")}</div>`;
     }
     wrap.innerHTML = html;
     if (mode === "writing") spin();
   }
 
-  // Amber tiles sweeping back and forth while the words are written.
+  // Mosaic is writing it down: a light passes along the dots.
   function spin() {
-    const el = wrap.querySelector(".writing");
+    const el = wrap.querySelector(".wdots");
     if (!el) return;
     const p = (Math.sin(performance.now() / 1000 * 2.4) * 0.5 + 0.5) * 7;
-    el.innerHTML = Array.from({ length: 8 }, (_, i) => tile("amber", 8, 10, Math.max(0.2, 1 - Math.abs(i - p) / 3.5))).join("");
+    el.innerHTML = Array.from({ length: 8 }, (_, i) => `<i class="wdot" style="opacity:${Math.max(0.25, 1 - Math.abs(i - p) / 3.5)}"></i>`).join("");
     anim = requestAnimationFrame(spin);
   }
 
-  // Only the live tiles change while you talk; rebuilding the pill would flicker.
+  // Only the bars change while you talk; rebuilding the pill would flicker.
   function updateLevels() {
-    const ts = wrap.querySelectorAll(".tiles .t");
-    const ls = mode === "handsFree" ? levels.slice(-13) : levels;
-    ts.forEach((t, i) => { const l = ls[i] ?? 0.1; t.style.height = `${6 + 20 * l}px`; t.style.opacity = 0.25 + 0.75 * l; });
+    wrap.querySelectorAll(".bar").forEach((b, i) => { b.style.cssText = barStyle(levels[i] ?? 0.1); });
   }
 
+  // Back to the small resting pill, but never out from under the pointer while a message shows.
+  function rest(seconds) {
+    clearTimeout(restTimer);
+    restTimer = setTimeout(() => {
+      if (hover && mode === "message") return rest(2);
+      mode = "ready"; render();
+    }, seconds * 1000);
+  }
+
+  function set(m) {
+    clearTimeout(restTimer);
+    if (m === "listening" || m === "handsFree") levels = Array(14).fill(0.1);
+    mode = m;
+    render();
+    if (m === "nothing") rest(2);
+    else if (m === "copied") rest(2.5);
+    else if (m === "message" && pasted === true) rest(6);
+    else if (m === "message" && pasted === null) rest(20);
+    // a message with nowhere to go waits until you copy it, close it or talk again
+  }
+
+  const hex = h => parseInt(String(h).replace("#", ""), 16);
+  const css = n => "#" + n.toString(16).padStart(6, "0");
+  const mix = (a, b, t) => [16, 8, 0].reduce((o, k) => { const x = (a >> k) & 255, y = (b >> k) & 255; return o | (Math.round(x + (y - x) * t) << k); }, 0);
+
   window.mosaicVoice = {
-    mode(m) { mode = m; if (m === "listening" || m === "handsFree") levels = Array(14).fill(0.1); render(); },
+    mode(m) { set(m); },
+    message(p, last) { pasted = p; hasLast = last; set("message"); },
+    last(has) { hasLast = has; if (mode === "ready" && hover) render(); },
     level(l) { levels.shift(); levels.push(Math.min(1, Math.max(0, l))); if (mode === "listening" || mode === "handsFree") updateLevels(); },
+    // Same colour rules as Look in Overlay.swift.
+    look({ press, link, paper, night }) {
+      const p = hex(paper), s = document.documentElement.style;
+      s.setProperty("--main", css(hex(press)));
+      s.setProperty("--link", css(hex(link)));
+      s.setProperty("--pane", night ? css(mix(p, 0x22262D, 0.45)) : "#F9FAFB");
+      s.setProperty("--raise", night ? css(mix(p, 0x4A505A, 0.5)) : "#E4E8ED");
+      s.setProperty("--line", night ? "rgba(226,234,248,.16)" : "rgba(20,30,48,.16)");
+      s.setProperty("--ink", night ? "#EEF1F5" : "#10151C");
+      s.setProperty("--ink2", night ? "#B9C2CE" : "#353F4C");
+    },
   };
 
-  wrap.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b) invoke("voice_bubble", { action: b.dataset.act }); });
+  wrap.addEventListener("click", e => {
+    const b = e.target.closest("[data-act]");
+    if (!b) return;
+    if (b.dataset.act === "dismiss") return set("ready");
+    invoke("voice_bubble", { action: b.dataset.act });
+  });
   wrap.addEventListener("mouseenter", () => { hover = true; if (mode === "ready") render(); });
   wrap.addEventListener("mouseleave", () => { hover = false; if (mode === "ready") render(); });
 
@@ -88,6 +150,7 @@
     invoke("voice_bubble", { action: "size", width: Math.ceil(r.width), height: Math.ceil(r.height) });
   }).observe(wrap);
   render();
+  invoke("voice_bubble", { action: "hello" }); // asks for the current look and whether there's a last message
 </script>
 </body>
 </html>
