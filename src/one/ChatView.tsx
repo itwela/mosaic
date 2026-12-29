@@ -1,12 +1,16 @@
 // One conversation, with one AI or several, and everything it made.
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { answer, Live, openChat, removeChat, retry, send, setMeta, stop, unqueue, useChat, view } from "../ai/chats.ts";
+import { joins } from "../ai/protocol.ts";
+import { answer, Live, openChat, removeChat, canJoin, retry, send, sendNow, setMeta, stop, unqueue, useChat, view, reconnectChrome, setChrome } from "../ai/chats.ts";
 import { plainError, PROVIDERS, provider } from "../ai/providers.ts";
 import { said } from "../ai/story.ts";
 import type { Answer, Ask, Block, ProviderId, StepBlock, Turn } from "../ai/types.ts";
 import { AiMark, ago, folderName, G, note, Pop, span, tilde, useTick } from "./bits";
-import Composer, { AccessPicker, AiPicker, FolderPicker, GroupPicker, isPicture, isVideo, Thumb } from "./Composer";
+import type { Workspace } from "../types";
+import { projectFolder } from "./ProjectView";
+import ProjectPicker, { projectOf } from "./ProjectPicker";
+import Composer, { AccessPicker, ChromePicker, AiPicker, FolderPicker, GroupPicker, isPicture, isVideo, Thumb } from "./Composer";
 import { Markdown } from "./markdown";
 import { goBack, goTo, habits, isReady, ready } from "./store";
 
@@ -211,11 +215,12 @@ function exchanges(turns: Turn[]) {
   return out;
 }
 
-export default function ChatView({ id }: { id: string }) {
+export default function ChatView({ id, workspaces, onOpenProject }: { id: string; workspaces: Workspace[]; onOpenProject: (id: string) => void }) {
   const c = useChat(id);
   const [title, setTitle] = useState<string | null>(null);
   const scroll = useRef<HTMLDivElement>(null), stick = useRef(true), top = useRef(0); // only moving up lets go of the end, not content growing
   const [away, setAway] = useState(false);
+  const [back, setBack] = useState<{ text: string; files: string[]; n: number }>();
   useEffect(() => { void openChat(id); view(id); const f = () => view(id); window.addEventListener("focus", f); return () => { window.removeEventListener("focus", f); view(null); }; }, [id]);
   useEffect(() => { if (c?.meta.unread && document.hasFocus()) view(id); }, [c?.meta.unread, id]);
   // Follow along while it writes, unless you scrolled up to read.
@@ -228,11 +233,20 @@ export default function ChatView({ id }: { id: string }) {
   if (!c) return <div className="page page-empty"><p>This chat isn't here any more.</p><button className="btn" onClick={() => goTo({ at: "home" })}>Back home</button></div>;
   const m = c.meta, last = c.turns[c.turns.length - 1];
   const group_ = m.everyone && m.everyone.length > 1 ? m.everyone : null;
+  const inside = projectOf(workspaces, m.project);
+  // A moved chat keeps its folder until you say otherwise, and says so.
+  const move = (project?: string) => {
+    setMeta(id, { project });
+    const w = projectOf(workspaces, project), f = w && projectFolder(w);
+    if (f && f !== m.folder) note(`Now in ${w.name}, but still working in ${folderName(m.folder)}`, { label: `Use ${folderName(f)}`, run: () => setMeta(id, { folder: f }) });
+  };
+  const quick = !group_ && joins(m.ai); // it can take more in without stopping
   return <div className="page chat" data-side={files.length > 0 || undefined}>
     <header className="bar" data-tauri-drag-region>
       <button className="btn-round" onClick={goBack} aria-label="Back"><G n="left" /></button>
+      <div className="bar-where"><ProjectPicker workspaces={workspaces} project={m.project} onChange={move} onOpen={onOpenProject} />
       {title === null ? <h1 className="bar-title" title="Click to rename" onClick={() => setTitle(m.title)}>{m.title}</h1>
-        : <input className="bar-rename" autoFocus value={title} onFocus={(e) => e.target.select()} onChange={(e) => setTitle(e.target.value)} onBlur={() => { if (title.trim()) setMeta(id, { title: title.trim(), named: true }); setTitle(null); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setTitle(null); }} />}
+        : <input className="bar-rename" autoFocus value={title} onFocus={(e) => e.target.select()} onChange={(e) => setTitle(e.target.value)} onBlur={() => { if (title.trim()) setMeta(id, { title: title.trim(), named: true }); setTitle(null); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setTitle(null); }} />}</div>
       <div className="bar-do">
         <FolderPicker folder={m.folder} onChange={(folder) => setMeta(id, { folder })} />
         <Pop label="Chat options" align="end" width={260} button={(on, toggle) => <button className="btn-round" aria-label="More" aria-expanded={on} onClick={toggle}><G n="more" /></button>}>
@@ -258,15 +272,24 @@ export default function ChatView({ id }: { id: string }) {
               </>}
             </div>
           </section>)}
-          {c.next.map((n) => <div key={n.id} className="queued"><span><b>Up next</b>{n.text || "Attached files"}</span><button className="btn-round" aria-label="Remove" onClick={() => unqueue(id, n.id)}><G n="close" s={16} /></button></div>)}
+          {!c.busy && !!c.behind?.length && <p className="behind"><span className="tiles" aria-hidden="true"><i /><i /><i /><i /></span><span><b>Still running in the background</b>{c.behind.join(", ")}</span></p>}
+          {c.next.map((n) => <div key={n.id} className="queued" data-now={n.now || undefined}><span><b>{n.now ? "Going in" : "Up next"}</b>{n.text || "Attached files"}</span>
+            {!n.now && canJoin(m) && <button className="btn btn-quiet" title={quick ? "It reads this at its next step" : `Stops what ${provider(m.ai).name} is doing now and carries on with this`} onClick={() => sendNow(id, n.id)}>Send now</button>}
+            {!n.given && <button className="btn-round" aria-label="Remove" onClick={() => unqueue(id, n.id)}><G n="close" s={16} /></button>}</div>)}
         </div>
       </div>
       {away && <button className="btn to-end" onClick={() => { stick.current = true; scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: "smooth" }); }}><G n="down" s={18} />Latest</button>}
       <div className="chat-write">
         {c.asks.length > 0 && <div className="ask-dock">{c.asks.map((a) => <AskCard key={a.ask.id} chat={id} ai={a.ai} ask={a.ask} access={m.access} />)}</div>}
-        <Composer keep={id} autoFocus busy={c.busy} onStop={() => stop(id)} onSend={({ text, files }) => { stick.current = true; send(id, text, files); }} placeholder={c.busy ? "Add something for when it's done" : `Reply to ${group_ ? "everyone" : provider(m.ai).name}`}>
+        <Composer keep={id} autoFocus busy={c.busy} seed={back} sendLabel={!c.busy ? "Send" : quick ? "Send now" : "Add"}
+          onStop={() => { const b = stop(id); if (b.text || b.files.length) setBack({ ...b, n: Date.now() }); }}
+          onSend={({ text, files }) => { stick.current = true; send(id, text, files, quick); }}
+          onOther={!canJoin(m) ? undefined : quick ? { name: "When it's done", hint: "Waits until this answer is finished", send: ({ text, files }) => { stick.current = true; send(id, text, files); } } : { name: "Send now", hint: `Stops what ${provider(m.ai).name} is doing now and carries on with this`, send: ({ text, files }) => { stick.current = true; send(id, text, files, true); } }}
+          placeholder={c.busy ? (quick ? `Add to this while ${provider(m.ai).name} works` : "Add something for when it's done") : `Reply to ${group_ ? "everyone" : provider(m.ai).name}${inside ? ` in ${inside.name}` : ""}`}>
           <AccessPicker access={m.access} onChange={(access) => { setMeta(id, { access }); if (c.busy && access !== m.access && (m.ai === "gpt" || access === "go" || (access === "ask" && m.access === "look"))) note("This counts from your next message. Press Stop to end this answer now."); habits.set((h) => ({ ...h, access })); }} />
-          {group_ ? <GroupPicker everyone={group_} lead={m.ai} discuss={!!m.discuss} onChange={(p) => setMeta(id, { ...(p.everyone ? { everyone: p.everyone } : {}), ...(p.lead ? { ai: p.lead } : {}), ...(p.discuss !== undefined ? { discuss: p.discuss } : {}) })} />
+          {!group_ && m.ai === "claude" && <ChromePicker chrome={m.chrome} onChange={(chrome) => { setChrome(id, chrome); habits.set((h) => ({ ...h, chrome })); if (c.busy) note("This counts from your next message. Press Stop to end this answer now."); }}
+            onAgain={() => void reconnectChrome(id).then((e) => note(!e ? "Chrome is connected again" : e === "later" ? "Chrome connects with your next message" : `Chrome didn't connect: ${e}`))} />}
+          {group_ ? <GroupPicker models={m.models} onModel={(ai, x) => setMeta(id, { models: { ...m.models, [ai]: x } })} everyone={group_} lead={m.ai} discuss={!!m.discuss} onChange={(p) => setMeta(id, { ...(p.everyone ? { everyone: p.everyone } : {}), ...(p.lead ? { ai: p.lead } : {}), ...(p.discuss !== undefined ? { discuss: p.discuss } : {}) })} />
             : <AiPicker ai={m.ai} models={m.models} depth={m.depth} onAi={(ai) => setMeta(id, { ai })} onModel={(ai, x) => setMeta(id, { models: { ...m.models, [ai]: x } })} onDepth={(depth) => setMeta(id, { depth })} />}
         </Composer>
       </div>
@@ -282,7 +305,7 @@ export function ChatRow({ c, onOpen, where }: { c: Live; onOpen: () => void; whe
   const m = c.meta, ais = m.everyone?.length ? m.everyone : [m.ai];
   return <button className="chat-row" data-busy={c.busy || undefined} data-needs={c.asks.length > 0 || undefined} data-unread={m.unread || undefined} onClick={onOpen}>
     <span className="marks">{ais.slice(0, 3).map((a) => <AiMark key={a} ai={a} size={34} working={c.busy} />)}</span>
-    <span className="row-text"><b>{m.title}</b><small>{c.asks.length ? "Needs your answer" : c.busy ? "Working now" : m.preview || "No answer yet"}</small></span>
-    <span className="chat-row-when"><time>{m.pinned && <G n="pin" s={14} />}{ago(m.at)}</time><small>{where ?? folderName(m.folder)}</small></span>
+    <span className="row-text"><b>{m.title}</b><small>{where && <span className="row-where">{where}</span>}{c.asks.length ? "Needs your answer" : c.busy ? "Working now" : m.preview || "No answer yet"}</small></span>
+    <span className="chat-row-when"><time>{m.pinned && <G n="pin" s={14} />}{ago(m.at)}</time>{!where && <small>{folderName(m.folder)}</small>}</span>
   </button>;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useVoice } from "../lib/voice";
 import { listen } from "@tauri-apps/api/event";
 import { G, note, Pop, Switch } from "../one/bits";
 import { Markdown } from "../one/markdown";
@@ -42,6 +43,7 @@ export default function MeetingsView({ visible, openId }: { visible: boolean; op
     try { localStorage.setItem("mt-shut", JSON.stringify([...n])); } catch {}
     return n;
   });
+  const voice = useVoice();
   const [clients, setClients] = useState<[string, string][]>([]);
   useEffect(() => { if (visible) invoke<[string, string][]>("voice_clients").then((c) => setClients(c ?? [])).catch(() => {}); }, [visible]);
   const setClient = (id: string, client: string) => {
@@ -90,7 +92,7 @@ export default function MeetingsView({ visible, openId }: { visible: boolean; op
     <header className="bar" data-tauri-drag-region>
       <button className="btn-round meet-back" onClick={back} aria-label="Back to all meetings"><G n="left" /></button>
       <h1 className="bar-title">Meetings</h1>
-      <div className="bar-do"><button className={rec ? "btn" : "btn btn-main"} data-recording={rec || undefined} onClick={toggleNotes}><G n={rec ? "stop" : "mic"} s={18} />{rec ? "Stop taking notes" : "Take notes"}</button></div>
+      <div className="bar-do">{voice && <button className={rec ? "btn" : "btn btn-main"} data-recording={rec || undefined} onClick={toggleNotes}><G n={rec ? "stop" : "mic"} s={18} />{rec ? "Stop taking notes" : "Take notes"}</button>}</div>
     </header>
     <div className="meet-cols">
       <aside className="block meet-list">
@@ -100,7 +102,7 @@ export default function MeetingsView({ visible, openId }: { visible: boolean; op
             <button className="meet-group" aria-expanded={!(shut.has(g.id) && !q)} onClick={() => toggleGroup(g.id)}><span className="clip-text">{g.name}</span><small>{g.rows.length}</small><G n="down" s={16} className="turnable" /></button>
             {!(shut.has(g.id) && !q) && g.rows.map((i) => <button key={i.id} className="row" aria-pressed={i.id === sel} onClick={() => { setSel(i.id); setTab("summary"); setReading(true); }}><span className="row-text"><b>{i.title || "Untitled"}</b><small>{when(i.startedAt)}{i.minutes ? `, ${i.minutes} min` : ""}</small></span></button>)}
           </section>)}
-          {!shown.length && <p className="block-say">{items.length ? "Nothing matches that." : "When a call starts in Zoom, Meet, Teams, FaceTime, Slack or Discord, Mosaic asks if you want notes. They stay on this computer."}</p>}
+          {!shown.length && <p className="block-say">{items.length ? "Nothing matches that." : !voice ? "Meeting notes need a Mac on macOS 26 or newer." : "When a call starts in Zoom, Meet, Teams, FaceTime, Slack or Discord, Mosaic asks if you want notes. They stay on this computer."}</p>}
         </div>
       </aside>
       <section className="block meet-note">

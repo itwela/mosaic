@@ -55,6 +55,7 @@ export interface ChatMeta {
   access: Access;
   models?: Partial<Record<ProviderId, string>>;
   depth?: "quick" | "normal" | "deep";
+  chrome?: boolean;         // Claude may use the person's own browser; unset: whatever their terminal does
   sessions: Partial<Record<ProviderId, string>>;
   seen: Partial<Record<ProviderId, number>>; // how many turns each AI has been told about
   created: number;
@@ -66,12 +67,21 @@ export interface ChatMeta {
 }
 export interface Chat { meta: ChatMeta; turns: Turn[] }
 
-export interface ModelInfo { id: string; name: string; note?: string }
+export interface ModelInfo {
+  id: string; name: string; note?: string;
+  alias?: string;                          // an older, looser name for it ("opus")
+  group?: string;                          // the heading it sits under, if not the first ones
+  levels?: { id: string; name: string }[]; // the same model, thinking for longer or shorter
+}
 
 export type AiEvent =
   | { t: "session"; id: string }
   | { t: "lost" }                       // the old session could not be reopened
-  | { t: "models"; models: ModelInfo[] }
+  | { t: "models"; models: ModelInfo[]; auto?: string }
+  | { t: "heard"; id: string }          // a message sent mid-answer has reached the AI
+  | { t: "alone" }                      // it started writing by itself: something it left running has finished
+  | { t: "behind"; tasks: string[] }    // what it has running in the background right now
+  | { t: "chrome"; error?: string }     // how reconnecting the browser went
   | { t: "text"; id: string; delta: string }
   | { t: "thought"; id: string; delta: string }
   | { t: "block"; block: Block }        // add, or merge into the block with this id
@@ -84,11 +94,13 @@ export interface Reply { send: string[]; events: AiEvent[] }
 export interface Adapter {
   open(): string[];
   say(text: string, files: string[]): string[];
+  more(id: string, text: string, files: string[]): Reply; // something to add while it is still working
   read(line: string): Reply;
   answer(ask: Ask, answer: Answer): string[];
   stop(): string[];
   retell?(text: string): void;       // the old session is gone: swap the waiting message for one with the whole story
   tighten?(access: Access): string[]; // less freedom, starting now
+  chrome?(): string[];                // connect to the browser again
 }
 
 export interface AdapterOptions {

@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Access, ChatMeta, ProviderId } from "../ai/types.ts";
+import { firstIcon, iconForName } from "./iconFor.ts";
 
 function box<T>(value: T, key?: string) {
   let v = value;
@@ -26,7 +27,7 @@ export const findAis = () => (looking ??= invoke<Ready[]>("engine_detect").then(
 export const isReady = (list: Ready[] | null, ai: ProviderId) => { const r = list?.find((x) => x.id === ai); return !!r && r.installed && r.signed_in; };
 
 // How people last liked to work, so the next chat starts that way.
-export interface Habits { ai: ProviderId; access: Access; everyone: ProviderId[]; discuss: boolean; models: NonNullable<ChatMeta["models"]>; depth: NonNullable<ChatMeta["depth"]>; folder?: string }
+export interface Habits { ai: ProviderId; access: Access; everyone: ProviderId[]; discuss: boolean; models: NonNullable<ChatMeta["models"]>; depth: NonNullable<ChatMeta["depth"]>; folder?: string; chrome?: boolean }
 export const habits = box<Habits>({ ai: "claude", access: "ask", everyone: [], discuss: false, models: {}, depth: "normal" }, "mosaic-habits");
 
 export interface Past { provider: "claude" | "gpt"; id: string; title: string; cwd: string; at: number; path: string }
@@ -98,9 +99,12 @@ export function goTo(s: Spot) {
 export const goBack = () => spot.set(trail.pop() ?? { at: "home" });
 
 // Folder and last-used side of each project.
-export interface ProjectPrefs { folder?: string; side?: "overview" | "panes"; photo?: string; icon?: string }
+export interface ProjectPrefs { folder?: string; side?: "overview" | "panes"; photo?: string; icon?: string; /** Mosaic picked the icon, so it may follow the name */ autoIcon?: boolean }
 export const projects = box<Record<string, ProjectPrefs>>({}, "mosaic-projects");
 export const setProject = (id: string, p: ProjectPrefs) => projects.set((all) => ({ ...all, [id]: { ...all[id], ...p } }));
+// A new project starts with an icon. It follows the name until you choose one yourself.
+export const giveIcon = (w: { id: string; name: string }, others: { id: string }[]) => setProject(w.id, { icon: firstIcon(w.name, others.map((o) => projects.get()[o.id]?.icon)), autoIcon: true });
+export const followName = (id: string, name: string) => { const icon = projects.get()[id]?.autoIcon && iconForName(name); if (icon) setProject(id, { icon }); };
 
 // Reading size for the new screens, in pixels per rem.
 export const textSize = box<number>(16, "mosaic-text-size");

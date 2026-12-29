@@ -30,14 +30,34 @@ const CHATS: any[] = [
 
 // Claude's own wire format, scripted, so the real adapter is what gets exercised.
 const waiting = new Map<string, () => void>();
+const LEVELS = ["low", "medium", "high"], acpList = (now: string, xs: [string, string, string?][]) => ({ models: { currentModelId: now, availableModels: xs.map(([modelId, name, description]) => ({ modelId, name, description })) } });
+const LISTS: Record<string, unknown> = {
+  claude: [["default", "claude-opus-5-6", "Default", ""], ["opus", "claude-opus-5-6", "Opus 5.6", "For complex work and everyday tasks"], ["fable", "claude-fable-5-2", "Fable 5.2", "For your toughest challenges"], ["sonnet", "claude-sonnet-5-6", "Sonnet 5.6", "Most efficient for simpler tasks"], ["haiku", "claude-haiku-5-5", "Haiku 5.5", "Fastest for quick answers"], ["claude-opus-5-5", "claude-opus-5-5", "Opus 5.5", "For complex work and everyday tasks"], ["claude-sonnet-5-5", "claude-sonnet-5-5", "Sonnet 5.5", "Most efficient for simpler tasks"]].map(([value, resolvedModel, displayName, description], i) => ({ value, resolvedModel, displayName, description, overflow: i > 4 || undefined })),
+  gpt: { data: [["gpt-6.3-astra", "GPT-6.3-Astra", "Our most capable and intuitive model."], ["gpt-6.2-sol", "GPT-6.2-Sol", "Fast, go-to model for coding and everyday work."], ["gpt-6-luna", "GPT-6-Luna", "Fast and affordable model for easier tasks."]].map(([model, displayName, description], i) => ({ model, displayName, description, isDefault: !i })) },
+  gemini: acpList("gemini-4-neon-high", [["neon", "Neon"], ["carbon", "Carbon"], ["hydrogen", "Hydrogen"]].flatMap(([k, n]) => LEVELS.map((l): [string, string] => [`gemini-4-${k}-${l}`, `Gemini ${n} (${l[0].toUpperCase() + l.slice(1)})`])).concat(LEVELS.map((l): [string, string] => [`claude-opus-5-5-${l}`, `Claude Opus 5.5 (${l[0].toUpperCase() + l.slice(1)})`]))),
+  grok: acpList("grok-4.7", [["grok-4.7", "Grok 4.7", "Built for complex coding and knowledge work."], ["grok-4.6", "Grok 4.6"], ["composer-2.5", "Composer 2.5"]]),
+  open: { configOptions: [{ id: "model", currentValue: "deepseek/deepseek-flash", options: [{ value: "deepseek/deepseek-v4-pro", name: "deepseek/DeepSeek V4 Pro" }, { value: "deepseek/deepseek-flash", name: "deepseek/DeepSeek V4.1 Flash" }] }] },
+};
+const held = new Set<string>();
 function reply(eid: string, line: string, emit: Emit) {
   const m = JSON.parse(line), say = (o: unknown, t: number) => setTimeout(() => emit("engine-line", { id: eid, line: JSON.stringify(o) }), t);
+  if (eid.startsWith("models:")) {
+    if (q.has("nolist")) return;
+    const ai = eid.slice(7);
+    if (ai === "claude") say({ type: "control_response", response: { subtype: "success", request_id: "models", response: { models: LISTS.claude } } }, 300);
+    else if (m.id) say({ id: m.id, result: m.id === 2 ? LISTS[ai] : {} }, 200);
+    return;
+  }
+  // Something added while it holds: heard a moment later, then the answer finishes.
+  if (m.type === "user" && held.has(eid)) { held.delete(eid); const k = Date.now(); say({ type: "user", isReplay: true, uuid: m.uuid, message: { content: [] } }, 2500); say({ type: "stream_event", event: { type: "message_start", message: { id: `z${k}` } } }, 2700); say({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Got it, I'll do that as well. Both are finished." } } }, 2800); say({ type: "result", subtype: "success", session_id: "demo" }, 3200); return; }
   if (m.type === "control_response") { waiting.get(eid)?.(); waiting.delete(eid); return; }
   if (m.type === "control_request") { say({ type: "result", subtype: "success", session_id: "s" }, 50); return; }
   if (m.type !== "user") return;
+  // "in the background" leaves something running after the answer.
+  if (/in the background/.test(m.message.content[0].text)) say({ type: "system", subtype: "background_tasks_changed", tasks: [{ description: "Build the site and run every test" }] }, 400);
   const ask = m.message.content[0].text, k = Date.now(), words = (id: string, t: string, at: number) => { say({ type: "stream_event", event: { type: "message_start", message: { id } } }, at); t.split(/(?<= )/).forEach((w, i) => say({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: w } } }, at + 20 + i * 18)); return at + 60 + t.split(" ").length * 18; };
   say({ type: "system", subtype: "init", session_id: "demo" }, 40);
-  if (/hold/i.test(ask)) { words(`h${k}`, "I'm looking at that now.", 200); say({ type: "assistant", message: { id: `i${k}`, content: [{ type: "tool_use", id: `t${k}`, name: "Bash", input: { command: "npm run build", description: "Build the site" } }] } }, 900); return; }
+  if (/hold/i.test(ask)) { held.add(eid); words(`h${k}`, "I'm looking at that now.", 200); say({ type: "assistant", message: { id: `i${k}`, content: [{ type: "tool_use", id: `t${k}`, name: "Bash", input: { command: "npm run build", description: "Build the site" } }] } }, 900); return; }
   if (/question/i.test(ask)) { say({ type: "control_request", request_id: `r${k}`, request: { subtype: "can_use_tool", tool_name: "AskUserQuestion", input: { questions: [{ question: "Which page should I start with?", options: [{ label: "Home", description: "The most visits" }, { label: "Product page", description: "The most sales" }] }] } } }, 300); waiting.set(eid, () => { const end = words(`w${k}`, "Starting with that one.", 50); say({ type: "result", subtype: "success", session_id: "demo" }, end); }); return; }
   if (/change|fix|make|build/i.test(ask)) {
     const at = words(`a${k}`, "I know what to change. I need to run one command to check it.", 250);
@@ -86,6 +106,7 @@ export function oneMocks(cmd: string, a: Record<string, any>, emit: Emit): unkno
     case "plugin:path|resolve_directory": return "/Users/you";
     case "engine_detect": return ["claude", "gpt", "gemini", "grok", "open"].map((i, n) => ({ id: i, installed: empty ? false : n !== 3, signed_in: empty ? false : n < 3 || n === 4, path: null }));
     case "engine_start": case "engine_stop": case "chat_save": case "chat_delete": case "reveal_path": case "open_path": case "zen_stop": return null;
+    case "chrome_state": return { installed: !q.has("nochrome"), on: true };
     case "engine_send": reply(a.id, a.line, emit); return null;
     case "chats_list": return empty ? [] : CHATS.map((c) => ({ ...c.meta }));
     case "chat_load": return structuredClone(CHATS.find((c) => c.meta.id === a.id) ?? null);
@@ -98,6 +119,7 @@ export function oneMocks(cmd: string, a: Record<string, any>, emit: Emit): unkno
     case "screenshot_thumbnail": return a.path.startsWith("/shots/") ? undefined : a.path;
     case "activity_tokens": return empty ? [] : USED;
     case "activity_words": return empty ? { dictated: [], meetings: [] } : { dictated: SAID, meetings: SAID.filter((_, i) => i % 21 === 0).map((s) => ({ at: s.at, words: s.words * 9, seconds: 0 })) };
+    case "voice_supported": return !q.has("oldmac");
     case "voice_clients": return [["veh", "Corner Shop"], ["coach", "Coaching"]];
     case "voice_meetings": return empty ? [] : MEET.map(({ lines, summary, ...m }) => m);
     case "voice_meeting": return MEET.find((m) => m.id === a.id);

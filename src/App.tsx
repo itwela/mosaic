@@ -17,10 +17,10 @@ import SettingsView from "./one/SettingsView";
 import HelpView from "./one/HelpView";
 import Finder from "./one/Finder";
 import { Notes } from "./one/bits";
-import { applyTextSize, findAis, goTo, projects, setProject, spot } from "./one/store";
+import { applyTextSize, findAis, followName, giveIcon, goTo, isReady, projects, ready, setProject, spot } from "./one/store";
 import { homeDir } from "@tauri-apps/api/path";
 import { setHome } from "./ai/home.ts";
-import { startChats } from "./ai/chats.ts";
+import { loadModels, startChats } from "./ai/chats.ts";
 import { resumeJobs } from "./ai/studio.ts";
 import WorkspaceGrid from "./components/WorkspaceGrid";
 import AboutView from "./components/AboutView";
@@ -50,7 +50,11 @@ import "./one/print.css";
 const STATUS_POLL_MS = 2000;
 
 export default function App() {
-  const [workspaces, setWorkspaces] = useState<Workspace[]>(loadWorkspaces);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>(() => {
+    const first = !localStorage.getItem("mosaic-workspaces"), ws = loadWorkspaces();
+    if (first) giveIcon(ws[0], []);
+    return ws;
+  });
   const here = spot.use(), prefs = projects.use();
   const [finding, setFinding] = useState(false);
   // The project on screen, or the last one that was.
@@ -64,7 +68,7 @@ export default function App() {
   const [studioOpened, setStudioOpened] = useState(false);
   useEffect(() => { if (view === "studio") setStudioOpened(true); }, [view]);
   useEffect(() => {
-    applyTextSize(); void homeDir().then(setHome, () => {}).then(() => { void startChats(); resumeJobs(); }); void findAis(); setLightbox((p) => openLightbox(p));
+    applyTextSize(); void homeDir().then(setHome, () => {}).then(() => { void startChats(); resumeJobs(); return findAis(); }).then(async () => { for (const a of ready.get() ?? []) if (isReady(ready.get(), a.id)) await loadModels(a.id); }); setLightbox((p) => openLightbox(p));
     const keys = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
       // Inside a terminal, Control belongs to the shell.
@@ -293,11 +297,13 @@ export default function App() {
   }
 
   function addWorkspace(ws: Workspace) {
+    giveIcon(ws, workspaces);
     setWorkspaces((prev) => [...prev, ws]);
     openProject(ws.id);
   }
 
   function renameWorkspace(id: string, name: string) {
+    followName(id, name);
     setWorkspaces((ws) => ws.map((w) => (w.id === id ? { ...w, name } : w)));
   }
 
@@ -378,6 +384,9 @@ export default function App() {
         }
         const duplicateCount = workspaces.filter((ws) => ws.name === imported.name).length;
         const workspace = duplicateCount ? { ...imported, name: `${imported.name} (${duplicateCount + 1})` } : imported;
+        // A copy of a project that is still here is its own project; one that was deleted gets its chats and icon back.
+        if (workspaces.some((ws) => ws.id === workspace.id)) workspace.id = crypto.randomUUID();
+        if (!projects.get()[workspace.id]?.icon) giveIcon(workspace, workspaces);
         setWorkspaces((prev) => [...prev, workspace]);
         openProject(workspace.id);
       } catch (error) {
@@ -426,7 +435,7 @@ export default function App() {
       />
       <main className="stage one">
       {view === "home" && <Home workspaces={workspaces} tabMeta={tabMeta} onOpenProject={openProject} />}
-      {view === "chat" && here.chat && <ChatView key={here.chat} id={here.chat} />}
+      {view === "chat" && here.chat && <ChatView key={here.chat} id={here.chat} workspaces={workspaces} onOpenProject={openProject} />}
       {studioOpened && <StudioView visible={view === "studio"} />}
       {view === "team" && <TeamView />}
       {view === "library" && <LibraryView />}

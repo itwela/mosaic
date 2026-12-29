@@ -162,6 +162,34 @@ pub async fn engine_detect() -> Vec<Found> {
     .unwrap_or_default()
 }
 
+// ── The browser ──────────────────────────────────────────────────────────────
+
+const EXTENSION: &str = "fcoeoabgfenejglbffodgkkbkcdhcgfn";
+#[derive(Serialize)]
+pub struct Browser {
+    installed: bool,
+    on: bool, // Claude already uses it by itself in terminals
+}
+
+fn has_extension(data: &Path) -> bool {
+    ["Google/Chrome", "Microsoft Edge", "BraveSoftware/Brave-Browser", "Arc/User Data", "Vivaldi"].iter().any(|b| {
+        std::fs::read_dir(data.join(b)).is_ok_and(|d| d.flatten().any(|p| p.path().join("Extensions").join(EXTENSION).is_dir()))
+    })
+}
+
+#[tauri::command]
+pub async fn chrome_state() -> Browser {
+    tokio::task::spawn_blocking(|| {
+        let on = dirs::home_dir()
+            .and_then(|h| std::fs::read(h.join(".claude.json")).ok())
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .is_some_and(|v| v["claudeInChromeDefaultEnabled"] == true);
+        Browser { installed: dirs::data_dir().is_some_and(|d| has_extension(&d)), on }
+    })
+    .await
+    .unwrap_or(Browser { installed: false, on: false })
+}
+
 // ── Starting one ─────────────────────────────────────────────────────────────
 
 #[derive(serde::Deserialize)]
@@ -173,6 +201,8 @@ pub struct StartOptions {
     model: Option<String>,
     effort: Option<String>,
     resume: Option<String>,
+    // Claude only: may it use the person's Chrome? None leaves it to Claude.
+    chrome: Option<bool>,
 }
 
 // Flags only. A value that looks like a flag would change what the tool does.
@@ -194,6 +224,8 @@ fn build_args(o: &StartOptions) -> Result<(Vec<String>, Vec<(&'static str, Strin
     match o.provider.as_str() {
         "claude" => {
             push(&["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--verbose"]);
+            // Says back each message as it is read, so one added mid-answer lands where it was heard.
+            push(&["--replay-user-messages"]);
             push(&["--permission-prompt-tool", "stdio", "--permission-mode"]);
             // "Just do it" means no permission questions at all. Questions Claude asks
             // on purpose (AskUserQuestion) still come through the same stdio channel.
@@ -204,6 +236,8 @@ fn build_args(o: &StartOptions) -> Result<(Vec<String>, Vec<(&'static str, Strin
             if let Some(m) = model { push(&["--model", m]); }
             if let Some(e) = effort { push(&["--effort", e]); }
             if let Some(r) = resume { push(&["--resume", r]); }
+            // Run this way, Claude ignores the terminal's "on by default" and has to be told.
+            if let Some(on) = o.chrome { push(&[if on { "--chrome" } else { "--no-chrome" }]); }
         }
         // Model, sandbox and approvals travel inside the protocol.
         "gpt" => push(&["app-server"]),
@@ -321,8 +355,8 @@ pub async fn engine_start(id: String, options: StartOptions, app: AppHandle, eng
     let bin = binary_for(&options.provider).ok_or("Mosaic doesn't know that AI.")?;
     let path = tokio::task::spawn_blocking(move || find_tool(bin)).await.map_err(|e| e.to_string())?.ok_or("not-installed")?;
     let cwd = expand(&options.cwd);
-    // The folder new people start in. Any other missing folder is a real problem.
-    if dirs::home_dir().is_some_and(|h| cwd == h.join("Mosaic")) {
+    // The folder new people start in, and Mosaic's own. Any other missing folder is a real problem.
+    if dirs::home_dir().is_some_and(|h| cwd == h.join("Mosaic") || cwd == h.join(".mosaic")) {
         let _ = std::fs::create_dir_all(&cwd);
     }
     if !cwd.is_dir() {
@@ -481,7 +515,7 @@ mod tests {
     use super::*;
 
     fn opts(provider: &str, access: &str) -> StartOptions {
-        StartOptions { provider: provider.into(), cwd: "/tmp".into(), access: access.into(), model: None, effort: None, resume: None }
+        StartOptions { provider: provider.into(), cwd: "/tmp".into(), access: access.into(), model: None, effort: None, resume: None, chrome: None }
     }
 
     #[test]
@@ -525,6 +559,29 @@ mod tests {
         o.model = Some("deepseek/deepseek-chat".into());
         let (_, env) = build_args(&o).unwrap();
         assert!(env[0].1.contains(r#""model":"deepseek/deepseek-chat""#));
+    }
+
+    #[test]
+    fn chrome_is_connected_only_when_asked() {
+        let mut o = opts("claude", "ask");
+        let has = |o: &StartOptions, f: &str| build_args(o).unwrap().0.iter().any(|a| a == f);
+        assert!(!has(&o, "--chrome") && !has(&o, "--no-chrome"));
+        o.chrome = Some(true);
+        assert!(has(&o, "--chrome") && !has(&o, "--no-chrome"));
+        o.chrome = Some(false);
+        assert!(has(&o, "--no-chrome") && !has(&o, "--chrome"));
+        let mut g = opts("gpt", "ask");
+        g.chrome = Some(true);
+        assert!(!has(&g, "--chrome"));
+    }
+
+    #[test]
+    fn the_extension_is_found_in_any_profile() {
+        let t = std::env::temp_dir().join(format!("mosaic-ext-{}", std::process::id()));
+        assert!(!has_extension(&t));
+        std::fs::create_dir_all(t.join("Google/Chrome/Profile 3/Extensions").join(EXTENSION)).unwrap();
+        assert!(has_extension(&t));
+        std::fs::remove_dir_all(t).unwrap();
     }
 
     #[test]

@@ -10,7 +10,7 @@ import { agentBadge, TabMeta } from "../lib/agents";
 import { LaunchItem, Workspace } from "../types";
 import { folderName, G, note, Switch, turn } from "./bits";
 import { ChatRow } from "./ChatView";
-import Composer, { AccessPicker, AiPicker, FolderPicker } from "./Composer";
+import Composer, { AccessPicker, ChromePicker, AiPicker, FolderPicker } from "./Composer";
 import { goTo, habits, past, projects, setProject, usePast, usualFolder } from "./store";
 import { begin } from "./starting";
 import { IconPicker, ProjectFace, ProjectIcon } from "./ProjectIcon";
@@ -67,6 +67,7 @@ export default function ProjectView({ w, i, side, tabMeta, onPanes }: { w: Works
         <div className="cover-write"><Composer keep={`project-${w.id}`} autoFocus placeholder={`What's next for ${w.name}?`} onSend={({ text, files }) => void begin({ text, files, folder, project: w.id })}>
           <FolderPicker folder={folder} choices={[...new Set([...w.panels.flatMap((p) => p.tabs.map((t) => t.cwd ?? "")), ...old.map((p) => p.cwd)].filter(Boolean))]} onChange={(f) => setProject(w.id, { folder: f })} />
           <AccessPicker access={h.access} onChange={(access) => habits.set((x) => ({ ...x, access }))} />
+          {h.ai === "claude" && <ChromePicker chrome={h.chrome} onChange={(chrome) => habits.set((x) => ({ ...x, chrome }))} />}
           <AiPicker ai={h.ai} models={h.models} depth={h.depth} onAi={(ai) => habits.set((x) => ({ ...x, ai }))} onModel={(a, m) => habits.set((x) => ({ ...x, models: { ...x.models, [a]: m } }))} onDepth={(depth) => habits.set((x) => ({ ...x, depth }))} />
         </Composer></div>
       </section>

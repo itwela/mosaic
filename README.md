@@ -19,6 +19,12 @@ Built with [Tauri](https://tauri.app) (Rust) + React + TypeScript.
 
 ---
 
+## What it runs on
+
+- A Mac with Apple silicon, on macOS 13 or newer. Talking and meeting notes need macOS 26.
+- At least one AI account. Mosaic installs each AI's own app and opens its sign-in for you.
+- Choose the exact model for each AI, or leave it on Automatic.
+
 ## Requirements
 
 You need three things installed before you can run Mosaic from source:
@@ -80,8 +86,13 @@ npm run release
 
 This leaves out your Field notes clients, checks that nothing private is inside, and puts a zip in
 `release/`. It doesn't touch your installed Mosaic or publish anything. For other Macs to open it,
-sign it with an Apple Developer ID and have Apple notarize it: with that certificate in your keychain
-and `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID` set, the same command does both.
+it has to be signed with an Apple Developer ID and checked by Apple. The same command does both once
+this Mac has:
+
+1. A "Developer ID Application" certificate (Xcode, Settings, Accounts, Manage Certificates).
+2. Your Apple sign-in saved in the keychain: `xcrun notarytool store-credentials mosaic`
+
+It ends by telling you whether the file is ready to share.
 
 To build your own copy without replacing the one that is open, use `npm run tauri -- build --no-install`.
 

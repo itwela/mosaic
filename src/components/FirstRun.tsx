@@ -8,6 +8,7 @@ import { usePrint, useTheme } from "../lib/theme";
 import Connections from "../one/Connections";
 import { G } from "../one/bits";
 import { isReady, ready } from "../one/store";
+import { useVoice } from "../lib/voice";
 import "./FirstRun.css";
 
 const steps = [
@@ -34,7 +35,8 @@ export default function FirstRun({ onDone, rechecking = false }: { onDone: (skip
   const [keyWaiting, setKeyWaiting] = useState(false);
   const [micWaiting, setMicWaiting] = useState(false);
   const [error, setError] = useState("");
-  const count = done.filter(Boolean).length;
+  const voice = useVoice(), offered = steps.map((_, i) => i).filter((i) => voice || !(VOICE as readonly number[]).includes(i));
+  const count = offered.filter((i) => done[i]).length;
   const requiredReady = done[0];
   // New here: connect an AI first, then sort out what macOS allows.
   const [stage, setStage] = useState<"ais" | "allow">(rechecking || fixture ? "allow" : "ais");
@@ -98,7 +100,7 @@ export default function FirstRun({ onDone, rechecking = false }: { onDone: (skip
     if (lock.current) return;
     lock.current = true; setBusy(true); setError("");
     try {
-      for (const i of index === undefined ? steps.map((_, i) => i).filter(i => !done[i]) : [index]) {
+      for (const i of index === undefined ? offered.filter(i => !done[i]) : [index]) {
         // Full Disk Access is manual; continue other steps while it is pending.
         const ok = await perform(i);
         if (!ok && i !== 1 && i !== 6 && i !== 7) break;
@@ -115,11 +117,12 @@ export default function FirstRun({ onDone, rechecking = false }: { onDone: (skip
     <Mark s={52} />
     <h1>{rechecking ? "One quick check" : "What may Mosaic do?"}</h1>
     <p>{rechecking ? "macOS needs you to confirm folder access again after this update. Your terminals reopen afterward." : "Only the first one is needed. Turn on the rest now or later in Settings."}</p>
-    <div className="conns setup-steps">{steps.map(([title, what, action], i) => <div key={title} className="conn setup-step" data-state={done[i] ? "ready" : undefined}>
+    <div className="conns setup-steps">{offered.map((i) => { const [title, what, action] = steps[i]; return <div key={title} className="conn setup-step" data-state={done[i] ? "ready" : undefined}>
       <div className="row-text"><b>{title}</b><small>{what}</small></div>
       {done[i] ? <span className="conn-ok"><G n="check" /><span>On</span></span> : <button className={i === 0 ? "btn btn-main" : "btn"} disabled={busy} onClick={() => void run(i)}>{waits(i) ? "Check again" : action}</button>}
-    </div>)}</div>
+    </div>; })}</div>
+    {!voice && <p>Talking instead of typing and meeting notes need macOS 26 or newer. Everything else works on this Mac.</p>}
     {error && <p className="setup-error" role="alert">{error}</p>}
-    <div className="sheet-do"><button className="btn btn-quiet" disabled={busy} onClick={() => requiredReady ? void run() : onDone(true)}>{requiredReady ? (count < steps.length ? "Turn on the rest" : "Check again") : "Skip for now"}</button><button className="btn btn-main" disabled={busy} onClick={() => requiredReady ? onDone(false) : void run(0)}>{busy ? "Waiting for macOS" : requiredReady ? "Open Mosaic" : "Allow my folders"}</button></div>
+    <div className="sheet-do"><button className="btn btn-quiet" disabled={busy} onClick={() => requiredReady ? void run() : onDone(true)}>{requiredReady ? (count < offered.length ? "Turn on the rest" : "Check again") : "Skip for now"}</button><button className="btn btn-main" disabled={busy} onClick={() => requiredReady ? onDone(false) : void run(0)}>{busy ? "Waiting for macOS" : requiredReady ? "Open Mosaic" : "Allow my folders"}</button></div>
   </section></div>;
 }

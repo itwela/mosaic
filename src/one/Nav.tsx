@@ -16,6 +16,7 @@ import { Dial, until } from "./Home";
 import { teamNeeds } from "./team";
 import { projectArt, useLooks } from "./photos";
 import { projects as prefs } from "./store";
+import { projectOf } from "./ProjectPicker";
 import { IconChoices, ProjectFace, ProjectIcon, projectIcon } from "./ProjectIcon";
 
 interface Props {
@@ -36,12 +37,14 @@ export default function Nav(p: Props) {
   const here = spot.use(), at = here.at, chats = useChats(), needs = teamNeeds.use(), theme = useTheme();
   const wants = chats.filter((c) => c.asks.length || c.meta.unread).length, busy = chats.filter((c) => c.busy).length;
   const running = Object.values(p.tabMeta).filter((m) => m.status === "running" || m.status === "attention" || m.status === "terminal").length;
+  // A chat lights up the project it belongs to, and Home only when it has none.
+  const within = at === "project" ? here.project : at === "chat" ? projectOf(p.workspaces, chats.find((c) => c.meta.id === here.chat)?.meta.project)?.id : undefined;
   const file = useRef<HTMLInputElement>(null);
   const tabs = useRef<HTMLDivElement>(null);
 
-  const item = (to: Place, name: string, icon: string, n = 0, needy = false) => <button className="nav-item" aria-current={at === to || (to === "home" && at === "chat") ? "page" : undefined} onClick={() => goTo({ at: to })}><G n={icon} /><span className="nav-name">{name}</span>{n > 0 && <i className="nav-n" data-needs={needy || undefined} aria-label={needy ? `${n} need you` : `${n} working`}>{n}</i>}</button>;
+  const item = (to: Place, name: string, icon: string, n = 0, needy = false) => <button className="nav-item" aria-current={at === to || (to === "home" && at === "chat" && !within) ? "page" : undefined} onClick={() => goTo({ at: to })}><G n={icon} /><span className="nav-name">{name}</span>{n > 0 && <i className="nav-n" data-needs={needy || undefined} aria-label={needy ? `${n} need you` : `${n} working`}>{n}</i>}</button>;
   const add = () => { const w = makeWorkspace(`Project ${p.workspaces.length + 1}`); setProject(w.id, { side: "overview" }); p.onAdd(w); };
-  const projects = <Pop label="Projects" className="proj-sheet" width={900} button={(on, t) => <button className="nav-item" aria-expanded={on} aria-current={at === "project" ? "page" : undefined} onClick={t}><G n="panes" /><span className="nav-name">Projects</span><G n="down" s={16} className="nav-chev" /></button>}>{(close) => <Projects {...p} here={at === "project" ? here.project : undefined} onOpen={(id) => { p.onOpen(id); close(); }} onNew={() => { close(); add(); }} onFile={() => file.current?.click()} />}</Pop>;
+  const projects = <Pop label="Projects" className="proj-sheet" width={900} button={(on, t) => <button className="nav-item" aria-expanded={on} aria-current={within ? "page" : undefined} onClick={t}><G n="panes" /><span className="nav-name">Projects</span><G n="down" s={16} className="nav-chev" /></button>}>{(close) => <Projects {...p} here={within} onOpen={(id) => { p.onOpen(id); close(); }} onNew={() => { close(); add(); }} onFile={() => file.current?.click()} />}</Pop>;
   const inMore = MORE.some((m) => m[0] === at) || at === "about" || (bar && at === "library");
   const more = <Pop label="More" align="end" className="more-sheet" width={380} button={(on, t) => <button className="nav-item" aria-expanded={on} aria-current={inMore ? "page" : undefined} onClick={t}><G n="more" /><span className="nav-name">{!bar && inMore ? MORE.find((m) => m[0] === at)?.[1] ?? "About" : "More"}</span>{!bar && <G n="down" s={16} className="nav-chev" />}</button>}>{(close) => <>
     {bar && <><button className="row" onClick={() => { close(); p.onFind(); }}><G n="search" /><span className="row-text"><b>Find anything</b></span></button><button className="row" aria-pressed={at === "library"} onClick={() => { close(); goTo({ at: "library" }); }}><G n="library" /><span className="row-text"><b>Library</b><small>Everything your AIs have made</small></span></button></>}
@@ -63,7 +66,7 @@ export default function Nav(p: Props) {
     <button className="rail-new" onClick={() => { goTo({ at: "home" }); setTimeout(() => document.querySelector<HTMLTextAreaElement>(".hero textarea")?.focus(), 60); }}><G n="plus" s={19} /><span>Ask for something</span></button>
     <button className="nav-item rail-find" onClick={p.onFind} title="Find anything (⌘K)"><G n="search" /><span className="nav-name">Find</span><kbd>⌘K</kbd></button>
     <div className="rail-places" ref={tabs}>{item("home", "Home", "home", wants || busy, wants > 0)}{item("studio", "Studio", "studio")}{item("team", "Team", "team", needs.length, true)}{item("library", "Library", "library")}{more}</div>
-    <RailProjects {...p} here={at === "project" ? here.project : undefined} onNew={add} onFile={() => file.current?.click()} />
+    <RailProjects {...p} here={within} onNew={add} onFile={() => file.current?.click()} />
     <RailLeft />
     {drops}{importer}
   </nav>;
@@ -132,6 +135,8 @@ function Projects({ workspaces, tabMeta, here, onOpen, onRename, onDelete, onReo
 function RailProjects({ workspaces, tabMeta, here, onOpen, onRename, onDelete, onReorder, onExport, onNew, onFile }: Props & { here?: string; onNew: () => void; onFile: () => void }) {
   const chats = useChats();
   const { moved, marks, list } = useReorder(workspaces, onReorder);
+  // The one you're in is never scrolled out of sight.
+  useEffect(() => { if (here) list.ref.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" }); }, [here]);
   return <section className="rail-projects" aria-label="Projects">
     <header><h2>Projects</h2><button className="rail-icon" onClick={onNew} aria-label="New project" title="New project"><G n="plus" s={17} /></button></header>
     <div className="rail-list" {...list}>{workspaces.map((w, i) => {

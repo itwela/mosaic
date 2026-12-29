@@ -251,3 +251,95 @@ test("looking around is only ever looking", () => {
   for (const c of ["ls -la src", "git status", "cat a.txt | wc -l", "cd src && git diff"]) assert.ok(onlyLooks(c), c);
   for (const c of ["echo x > a.txt", "git commit -m x", "cp a b", "npm test", "cat ~/.ssh/id", "uniq a b", "ls && rm x", "git diff --output=x", "touch a"]) assert.ok(!onlyLooks(c), c);
 });
+
+const heard = (e: AiEvent[]) => e.filter((x) => x.t === "heard").map((x) => (x as { id: string }).id);
+const ended = (e: AiEvent[]) => e.some((x) => x.t === "done");
+
+test("claude: a message added mid-answer is heard at the next step, and keeps the answer open", () => {
+  const a = make("claude"); a.say("go", []);
+  assert.equal(JSON.parse(a.more("u1", "also this", []).send[0]).uuid, "u1");
+  assert.ok(!ended(feed(a, { type: "result", subtype: "success" }).events), "too late for that answer: it carries on");
+  assert.deepEqual(heard(feed(a, { type: "user", isReplay: true, uuid: "other", message: { content: [] } }).events), []);
+  assert.deepEqual(heard(feed(a, { type: "user", isReplay: true, uuid: "u1", message: { content: [] } }).events), ["u1"]);
+  assert.ok(ended(feed(a, { type: "result", subtype: "success" }).events));
+});
+
+test("claude: stop takes back what it has not read", () => {
+  const a = make("claude"); a.say("go", []); a.more("u1", "also this", []);
+  assert.deepEqual(a.stop().map((s) => JSON.parse(s).request.subtype), ["cancel_async_message", "interrupt"]);
+  assert.deepEqual(feed(a, { type: "result", subtype: "error_during_execution" }).events.at(-1), { t: "done", stopped: true, error: undefined });
+});
+
+test("codex: added words wait for the turn to have a number, then steer it", () => {
+  const a = make("gpt"), open = a.open().map((s) => JSON.parse(s));
+  feed(a, { id: open[2].id, result: { thread: { id: "th" } } });
+  const t = JSON.parse(a.say("go", [])[0]);
+  assert.deepEqual(a.more("u1", "also", []).send, []);
+  const s = feed(a, { id: t.id, result: { turn: { id: "T" } } }).send[0];
+  assert.deepEqual([s.method, s.params.expectedTurnId, s.params.clientUserMessageId], ["turn/steer", "T", "u1"]);
+  assert.deepEqual(feed(a, { method: "turn/started", params: { turn: { id: "T" } } }).send, [], "sent once");
+  assert.deepEqual(heard(feed(a, { method: "item/started", params: { item: { type: "userMessage", id: "x", clientId: "u1" } } }).events), ["u1"]);
+  assert.ok(ended(feed(a, { method: "turn/completed", params: { turn: { id: "T", status: "completed" } } }).events));
+});
+
+test("gemini: the first message ending early is not the end of the answer", () => {
+  const { a } = acp(); const one = JSON.parse(a.say("go", [])[0]);
+  const r = a.more("u1", "also", []), two = JSON.parse(r.send[0]);
+  assert.equal(two.method, "session/prompt"); assert.deepEqual(heard(r.events), ["u1"]);
+  assert.ok(!ended(feed(a, { id: one.id, result: { stopReason: "end_turn" } }).events));
+  assert.ok(ended(feed(a, { id: two.id, result: { stopReason: "end_turn" } }).events));
+});
+
+test("grok and opencode: stop, then carry on with everything added", () => {
+  const a = make("grok"), init = JSON.parse(a.open()[0]), s = feed(a, { id: init.id, result: {} }).send[0];
+  feed(a, { id: s.id, result: { sessionId: "z" } });
+  const one = JSON.parse(a.say("go", [])[0]);
+  feed(a, perm({ kind: "edit", title: "write", locations: [{ path: "/w/a" }] }, 77));
+  const r = a.more("u1", "first", []);
+  assert.deepEqual(r.send.map((x) => JSON.parse(x).method ?? JSON.parse(x).result.outcome.outcome), ["session/cancel", "cancelled"]);
+  assert.deepEqual(r.events, [{ t: "unask", id: "acp-77" }]);
+  assert.deepEqual(a.more("u2", "second", []).send, []);
+  const next = feed(a, { id: one.id, result: { stopReason: "cancelled" } });
+  assert.deepEqual(heard(next.events), ["u1", "u2"]); assert.ok(!ended(next.events));
+  assert.equal(next.send[0].params.prompt[0].text, "first\n\nsecond");
+  assert.ok(ended(feed(a, { id: next.send[0].id, result: { stopReason: "end_turn" } }).events));
+});
+
+// What Claude Code really sends when a chat is reopened after something it left running was cut off.
+const NOTICE = { type: "result", subtype: "success", is_error: false, num_turns: 0, duration_api_ms: 0, session_id: "s", origin: { kind: "task-notification" } };
+const kinds = (r: { events: { t: string }[] }) => r.events.map((e) => e.t).filter((t) => t !== "session");
+test("the end of Claude's own housekeeping is not the end of the answer", () => {
+  const a = make("claude"); const { uuid } = JSON.parse(a.say("banana?", [])[0]);
+  assert.ok(uuid);
+  for (let i = 0; i < 2; i++) assert.deepEqual(kinds(feed(a, NOTICE)), []);
+  feed(a, { type: "user", isReplay: true, uuid, message: { content: [] } });
+  assert.deepEqual(kinds(feed(a, { type: "stream_event", event: { type: "message_start", message: { id: "m" } } })), []);
+  assert.deepEqual(kinds(feed(a, { type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "banana" } } })), ["text"]);
+  assert.deepEqual(kinds(feed(a, { type: "result", subtype: "success", session_id: "s" })), ["done"]);
+});
+test("a message Claude reads during its own turn is answered by the end of that turn", () => {
+  const a = make("claude"); const { uuid } = JSON.parse(a.say("hi", [])[0]);
+  feed(a, { type: "user", isReplay: true, uuid, message: { content: [] } });
+  assert.deepEqual(kinds(feed(a, NOTICE)), ["done"]);
+});
+test("an error before Claude reads the message, or Stop, still ends the answer", () => {
+  const a = make("claude"); a.say("hi", []);
+  assert.deepEqual(feed(a, { type: "result", subtype: "success", is_error: true, result: "Not logged in" }).events, [{ t: "done", stopped: undefined, error: "Not logged in" }]);
+  a.say("hi", []); a.stop();
+  assert.deepEqual(kinds(feed(a, NOTICE)), ["done"]);
+});
+test("Claude reporting back by itself is heard, and so is what it has running", () => {
+  const a = make("claude"); a.say("go", []);
+  const start = { type: "stream_event", event: { type: "message_start", message: { id: "m2" } } };
+  assert.deepEqual(kinds(feed(a, start)), []);
+  assert.deepEqual(feed(a, { type: "system", subtype: "background_tasks_changed", tasks: [{ description: "Build the site" }] }).events, [{ t: "behind", tasks: ["Build the site"] }]);
+  feed(a, { type: "result", subtype: "success" });
+  assert.deepEqual(kinds(feed(a, start)), ["alone"]);
+  assert.deepEqual(kinds(feed(a, start)), []);
+  assert.deepEqual(kinds(feed(a, NOTICE)), ["done"]);
+});
+test("reconnecting the browser says how it went", () => {
+  const a = make("claude"); const id = JSON.parse(a.chrome!()[1]).request_id;
+  assert.deepEqual(feed(a, { type: "control_response", response: { subtype: "success", request_id: id } }).events, [{ t: "chrome", error: undefined }]);
+  assert.deepEqual(feed(a, { type: "control_response", response: { subtype: "error", request_id: id, error: "Server not found" } }).events, [{ t: "chrome", error: "Server not found" }]);
+});

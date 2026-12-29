@@ -38,5 +38,29 @@ const found = files.flatMap((f) => { const b = fs.readFileSync(f); return [...wo
 if (found.length) { console.error(`\nStopped: private words are inside this build.\n${found.slice(0, 40).join('\n')}`); process.exit(1); }
 
 execFileSync('ditto', ['-c', '-k', '--keepParent', app, zip]);
+// Apple's check. Without it, other Macs refuse to open the app.
+const profile = process.env.MOSAIC_NOTARY_PROFILE || 'mosaic';
+const run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8' });
+const signedIn = !!developer && run('xcrun', ['notarytool', 'history', '--keychain-profile', profile]).status === 0;
+let ready = false;
+if (developer && signedIn) {
+  console.log('\nSending it to Apple to be checked. This usually takes a few minutes.');
+  const r = run('xcrun', ['notarytool', 'submit', zip, '--keychain-profile', profile, '--wait', '--output-format', 'json']);
+  let answer = {}; try { answer = JSON.parse(r.stdout); } catch { /* reported below */ }
+  if (answer.status !== 'Accepted') {
+    console.error(`\nApple did not accept it (${answer.status ?? 'no answer'}).\n${r.stderr}`);
+    if (answer.id) console.error(run('xcrun', ['notarytool', 'log', answer.id, '--keychain-profile', profile]).stdout);
+    fs.rmSync(zip, { force: true }); process.exit(1);
+  }
+  // Attach the approval to the app itself, so it opens without internet too, then pack that copy.
+  execFileSync('xcrun', ['stapler', 'staple', app], { stdio: 'inherit' });
+  fs.rmSync(zip, { force: true });
+  execFileSync('ditto', ['-c', '-k', '--keepParent', app, zip]);
+  const gate = run('spctl', ['--assess', '--type', 'execute', '--verbose', app]);
+  if (gate.status !== 0) { console.error(`\nThis Mac would still block it: ${gate.stderr}`); fs.rmSync(zip, { force: true }); process.exit(1); }
+  ready = true;
+}
 console.log(`\nChecked ${files.length} files for ${words.size} private words: none found.\n${zip}`);
-if (!developer) console.log('Not ready to share yet: there is no Developer ID certificate on this Mac, so other Macs will block it.');
+if (ready) console.log('Signed and approved by Apple: ready to open on other Macs.');
+else if (!developer) console.log('Not ready to share yet: there is no Developer ID certificate on this Mac, so other Macs will block it.');
+else console.log(`Not ready to share yet: signed, but not checked by Apple. Run once: xcrun notarytool store-credentials ${profile}`);

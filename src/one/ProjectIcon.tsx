@@ -62,7 +62,7 @@ export function IconPicker({ id, i, button }: { id: string; i: number; button: (
 export function IconChoices({ id, i, close }: { id: string; i: number; close: () => void }) {
   projects.use();
   const icon = projectIcon(id), photo = projects.get()[id]?.photo, file = useRef<HTMLInputElement>(null), [typed, setTyped] = useState("");
-  const set = (v: string | undefined, close: () => void) => { setProject(id, { icon: v }); setTyped(""); close(); };
+  const set = (v: string | undefined, close: () => void) => { setProject(id, { icon: v, autoIcon: undefined }); setTyped(""); close(); };
   const type = (v: string, close: () => void) => { const one = [...new Intl.Segmenter().segment(v.trim())][0]?.segment; if (one) set(`e:${one}`, close); };
   return <>
       <div className="pop-title">Project icon<small>Shows next to its name</small></div>
@@ -71,7 +71,7 @@ export function IconChoices({ id, i, close }: { id: string; i: number; close: ()
       <div className="icon-grid">{SYMBOLS.map(([n, name]) => <button key={n} className="icon-pick" aria-label={name} title={name} aria-pressed={icon === `g:${n}`} onClick={() => set(`g:${n}`, close)}><Face icon={`g:${n}`} i={i} /></button>)}</div>
       <div className="icon-grid">{EMOJI.map((x) => <button key={x} className="icon-pick" aria-label={x} aria-pressed={icon === `e:${x}`} onClick={() => set(`e:${x}`, close)}><Face icon={`e:${x}`} i={i} /></button>)}</div>
       <form className="icon-type" onSubmit={(e) => { e.preventDefault(); type(typed, close); }}><input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or type any emoji" aria-label="Any emoji" /><button className="btn" disabled={!typed.trim()}>Use it</button></form>
-      <div className="icon-grid icon-photos">{(Object.keys(LIGHTS) as LightId[]).map((l) => <button key={l} className="icon-pick" aria-label={LIGHTS[l].name} title={LIGHTS[l].name} aria-pressed={icon === `p:${l}` || (!icon && photo === l)} onClick={() => { setProject(id, { icon: `p:${l}`, photo: l }); close(); }}><Face icon={`p:${l}`} i={i} /></button>)}</div>
-      {(icon || photo) && <div className="pop-foot"><button className="row" onClick={() => { setProject(id, { icon: undefined, photo: undefined }); close(); }}><G n="again" /><span className="row-text"><b>Remove the icon</b><small>Goes back to the photo it started with</small></span></button></div>}
+      <div className="icon-grid icon-photos">{(Object.keys(LIGHTS) as LightId[]).map((l) => <button key={l} className="icon-pick" aria-label={LIGHTS[l].name} title={LIGHTS[l].name} aria-pressed={icon === `p:${l}` || (!icon && photo === l)} onClick={() => { setProject(id, { icon: `p:${l}`, photo: l, autoIcon: undefined }); close(); }}><Face icon={`p:${l}`} i={i} /></button>)}</div>
+      {(icon || photo) && <div className="pop-foot"><button className="row" onClick={() => { setProject(id, { icon: undefined, photo: undefined, autoIcon: undefined }); close(); }}><G n="again" /><span className="row-text"><b>Remove the icon</b><small>Goes back to the photo it started with</small></span></button></div>}
   </>;
 }

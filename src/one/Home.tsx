@@ -8,11 +8,13 @@ import { agentBadge, TabMeta } from "../lib/agents";
 import { AiMark, ago, folderName, G, note, Roll, Switch, turn } from "./bits";
 import { hueOf } from "./colours";
 import { ChatRow } from "./ChatView";
-import Composer, { AccessPicker, AiPicker, FolderPicker, GroupPicker } from "./Composer";
+import Composer, { AccessPicker, AiPicker, ChromePicker, FolderPicker, GroupPicker } from "./Composer";
 import { draft, freshSeed, goTo, habits, isReady, left, loadLeft, projects, ready, usePast, usualFolder } from "./store";
 import { begin } from "./starting";
 import { projectArt, useLooks } from "./photos";
 import { ProjectIcon } from "./ProjectIcon";
+import ProjectPicker, { projectOf } from "./ProjectPicker";
+import { projectFolder } from "./ProjectView";
 import { teamNeeds, useTeamPulse } from "./team";
 
 type Mode = "ask" | "everyone" | "picture" | "video";
@@ -28,7 +30,10 @@ export default function Home({ workspaces, tabMeta, onOpenProject }: { workspace
   const ai: ProviderId = list && !isReady(list, h.ai) && on.length ? on[0] : h.ai;
   const group = h.everyone.filter((a) => !list || on.includes(a));
   const everyone = group.length > 1 ? group : on.slice(0, 3);
-  const folder = h.folder ?? usualFolder(old);
+  // Picked fresh each time, so nothing lands in a project you chose days ago.
+  const [forId, setForId] = useState<string>(), [elsewhere, setElsewhere] = useState<string>();
+  const inside = projectOf(workspaces, forId);
+  const folder = inside ? elsewhere ?? projectFolder(inside) : h.folder ?? usualFolder(old);
 
   // Terminals that want something, from every project.
   const terms = useMemo(() => workspaces.flatMap((w) => w.panels.flatMap((p) => p.tabs.map((t) => ({ w, t, m: tabMeta[t.id] })))).filter((x) => x.m?.agent && (x.m.status === "attention" || x.m.status === "running")), [workspaces, tabMeta]);
@@ -43,14 +48,14 @@ export default function Home({ workspaces, tabMeta, onOpenProject }: { workspace
   function go({ text, files }: { text: string; files: string[] }) {
     if (mode === "picture" || mode === "video") { draft.set((d) => ({ n: d.n + 1, text, files, mode })); goTo({ at: "studio" }); return; }
     habits.set((x) => ({ ...x, ai, everyone }));
-    begin({ text, files, folder, ai, group: mode === "everyone" });
+    begin({ text, files, folder, ai, group: mode === "everyone", project: inside?.id });
   }
 
   const choose = (id: ProviderId) => { if (!on.includes(id)) { goTo({ at: "settings" }); return; } habits.set((x) => ({ ...x, ai: id })); if (mode !== "everyone") setMode("ask"); document.querySelector<HTMLTextAreaElement>(".hero textarea")?.focus(); };
-  const needRows = [...asking.map((c) => <ChatRow key={c.meta.id} c={c} onOpen={() => open(c.meta.id)} />), ...waiting.map(termRow), ...fresh.map((c) => <ChatRow key={c.meta.id} c={c} onOpen={() => open(c.meta.id)} />), ...needs.map((n) => <button key={n.id} className="chat-row" data-needs onClick={() => { sessionStorage.setItem("team-open", JSON.stringify({ company: n.company, id: n.id })); goTo({ at: "team" }); }}><span className="marks"><span className="term-mark"><G n="team" /></span></span><span className="row-text"><b>{n.title}</b><small>{n.why}, {n.companyName}</small></span><G n="right" s={18} /></button>)];
+  const needRows = [...asking.map((c) => <ChatRow key={c.meta.id} c={c} where={projectOf(workspaces, c.meta.project)?.name} onOpen={() => open(c.meta.id)} />), ...waiting.map(termRow), ...fresh.map((c) => <ChatRow key={c.meta.id} c={c} where={projectOf(workspaces, c.meta.project)?.name} onOpen={() => open(c.meta.id)} />), ...needs.map((n) => <button key={n.id} className="chat-row" data-needs onClick={() => { sessionStorage.setItem("team-open", JSON.stringify({ company: n.company, id: n.id })); goTo({ at: "team" }); }}><span className="marks"><span className="term-mark"><G n="team" /></span></span><span className="row-text"><b>{n.title}</b><small>{n.why}, {n.companyName}</small></span><G n="right" s={18} /></button>)];
   // Chats here and chats left behind in a terminal, newest first: one list to carry on from.
-  const later = [...rest.map((c) => ({ at: c.meta.pinned ? Infinity : c.meta.at, row: <ChatRow key={c.meta.id} c={c} onOpen={() => open(c.meta.id)} /> })), ...before.slice(0, 20).map((p) => ({ at: p.at, row: <button key={p.id} className="chat-row" onClick={() => adoptPast(p, h.access).then(open, (e) => note(String(e)))}><AiMark ai={p.provider} size={34} /><span className="row-text"><b>{p.title}</b><small>{provider(p.provider).name} in {folderName(p.cwd)}</small></span><time>{ago(p.at)}</time></button> }))].sort((a, b) => b.at - a.at).slice(0, 24).map((x) => x.row);
-  const recent = [...busy.map((c) => <ChatRow key={c.meta.id} c={c} onOpen={() => open(c.meta.id)} />), ...running.map(termRow), ...later];
+  const later = [...rest.map((c) => ({ at: c.meta.pinned ? Infinity : c.meta.at, row: <ChatRow key={c.meta.id} c={c} where={projectOf(workspaces, c.meta.project)?.name} onOpen={() => open(c.meta.id)} /> })), ...before.slice(0, 20).map((p) => ({ at: p.at, row: <button key={p.id} className="chat-row" onClick={() => adoptPast(p, h.access).then(open, (e) => note(String(e)))}><AiMark ai={p.provider} size={34} /><span className="row-text"><b>{p.title}</b><small>{provider(p.provider).name} in {folderName(p.cwd)}</small></span><time>{ago(p.at)}</time></button> }))].sort((a, b) => b.at - a.at).slice(0, 24).map((x) => x.row);
+  const recent = [...busy.map((c) => <ChatRow key={c.meta.id} c={c} where={projectOf(workspaces, c.meta.project)?.name} onOpen={() => open(c.meta.id)} />), ...running.map(termRow), ...later];
 
   return <div className="page home">
     <div className="home-scroll">
@@ -58,13 +63,14 @@ export default function Home({ workspaces, tabMeta, onOpenProject }: { workspace
         <div className="hero-words" data-tauri-drag-region><h1>What do you <br />want done?</h1></div>
         <div className="hero-write">
           <Switch label="What kind of help" className="hero-mode" value={mode} onChange={setMode} options={[{ id: "ask", name: "Ask", icon: "ask" }, { id: "everyone", name: "Ask several", icon: "group" }, { id: "picture", name: "Picture", icon: "library" }, { id: "video", name: "Video", icon: "video" }]} />
-          <Composer keep="home" autoFocus seed={seed.mode === "picture" || seed.mode === "video" ? undefined : seed} onSend={go} sendLabel={mode === "picture" || mode === "video" ? "Next" : "Send"}
-            placeholder={mode === "ask" ? `Ask ${provider(ai).name} anything` : mode === "everyone" ? "Ask once, get one final answer" : mode === "picture" ? "Describe the picture you want" : "Describe the video you want"}>
+          <Composer keep="home" above={(mode === "ask" || mode === "everyone") && <ProjectPicker className="btn-quiet" workspaces={workspaces} project={forId} onChange={(id) => { setForId(id); setElsewhere(undefined); }} />} autoFocus seed={seed.mode === "picture" || seed.mode === "video" ? undefined : seed} onSend={go} sendLabel={mode === "picture" || mode === "video" ? "Next" : "Send"}
+            placeholder={mode === "ask" ? (inside ? `What's next for ${inside.name}?` : `Ask ${provider(ai).name} anything`) : mode === "everyone" ? "Ask once, get one final answer" : mode === "picture" ? "Describe the picture you want" : "Describe the video you want"}>
             {(mode === "ask" || mode === "everyone") && <>
-              <FolderPicker folder={folder} choices={[...new Set(old.map((p) => p.cwd).filter(Boolean))]} onChange={(f) => habits.set((x) => ({ ...x, folder: f }))} />
+              <FolderPicker folder={folder} choices={[...new Set(old.map((p) => p.cwd).filter(Boolean))]} onChange={(f) => (inside ? setElsewhere(f) : habits.set((x) => ({ ...x, folder: f })))} />
               {mode === "ask" && <AccessPicker access={h.access} onChange={(access) => habits.set((x) => ({ ...x, access }))} />}
+              {mode === "ask" && ai === "claude" && <ChromePicker chrome={h.chrome} onChange={(chrome) => habits.set((x) => ({ ...x, chrome }))} />}
               {mode === "ask" ? <AiPicker ai={ai} models={h.models} depth={h.depth} onAi={(v) => habits.set((x) => ({ ...x, ai: v }))} onModel={(a, m) => habits.set((x) => ({ ...x, models: { ...x.models, [a]: m } }))} onDepth={(depth) => habits.set((x) => ({ ...x, depth }))} />
-                : <GroupPicker everyone={everyone} lead={everyone.includes(ai) ? ai : everyone[0]} discuss={h.discuss} onChange={(p) => habits.set((x) => ({ ...x, everyone: p.everyone ?? everyone, ai: p.lead ?? x.ai, discuss: p.discuss ?? x.discuss }))} />}
+                : <GroupPicker models={h.models} onModel={(a, m) => habits.set((x) => ({ ...x, models: { ...x.models, [a]: m } }))} everyone={everyone} lead={everyone.includes(ai) ? ai : everyone[0]} discuss={h.discuss} onChange={(p) => habits.set((x) => ({ ...x, everyone: p.everyone ?? everyone, ai: p.lead ?? x.ai, discuss: p.discuss ?? x.discuss }))} />}
             </>}
           </Composer>
         </div>

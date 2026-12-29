@@ -4,8 +4,10 @@ import { ClipboardEvent, DragEvent, KeyboardEvent, useEffect, useLayoutEffect, u
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { PROVIDERS, provider } from "../ai/providers.ts";
-import { useModels } from "../ai/chats.ts";
+import { lookForChrome, loadModels, useChrome, useModels, usesChrome } from "../ai/chats.ts";
+import { findModel, sayModel } from "../ai/models.ts";
 import type { Access, ChatMeta, ProviderId } from "../ai/types.ts";
 import { AiMark, folderName, G, note, Pop, Switch, tilde } from "./bits";
 import { findAis, freshSeed, goTo, isReady, left, loadLeft, ready, tookSeed } from "./store";
@@ -60,45 +62,64 @@ export function Allowance({ ai }: { ai: ProviderId }) {
   </span>;
 }
 
+// The exact models one AI offers, as its own tool lists them.
+function Versions({ ai, chosen, onPick, onBack }: { ai: ProviderId; chosen?: string; onPick: (m: string | undefined, more?: boolean) => void; onBack: () => void }) {
+  const p = provider(ai), { models: all, auto, looking } = useModels(ai), [find, setFind] = useState("");
+  useEffect(() => { void loadModels(ai, 10 * 60e3); }, [ai]);
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean), list = all.filter((m) => words.every((w) => `${m.name} ${m.id}`.toLowerCase().includes(w)));
+  const now = findModel(all, chosen), heads = [...new Set(list.map((m) => m.group))];
+  return <>
+    <button type="button" className="row row-back" onClick={onBack}><G n="left" s={18} /><AiMark ai={ai} size={26} /><span className="row-text"><b>{p.name} models</b></span></button>
+    {all.length > 14 && <label className="ver-find"><G n="search" s={18} /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a model" aria-label="Find a model" /></label>}
+    <div className="pop-scroll ver-list">
+      {!find && <button type="button" className="row" aria-pressed={!chosen} onClick={() => onPick(undefined)}><span className="row-text"><b>Automatic</b><small>{auto ? `Right now that's ${sayModel(all, auto)}` : `${p.name} picks one for you`}</small></span>{!chosen && <G n="check" s={18} />}</button>}
+      {chosen && !now && all.length > 0 && !find && <button type="button" className="row" aria-pressed="true" onClick={() => onPick(chosen)}><span className="row-text"><b>{sayModel(all, chosen)}</b><small>Not on {p.name}'s list any more</small></span><G n="check" s={18} /></button>}
+      {heads.map((h) => <div key={h ?? ""}>
+        {h && <div className="ver-head">{h}</div>}
+        {list.filter((m) => m.group === h).map((m) => { const on = m === now; return <div key={m.id} className="ver" data-on={on || undefined}>
+          <button type="button" className="row" aria-pressed={on} onClick={() => onPick(on ? chosen : m.id, !!m.levels && m.levels.length > 1)}><span className="row-text"><b>{m.name}</b>{m.note && <small>{m.note}</small>}</span>{on && <G n="check" s={18} />}</button>
+          {on && m.levels && m.levels.length > 1 && <div className="ver-levels"><span>Thinking</span><Switch label="How long to think" value={m.levels.find((l) => l.id === chosen)?.id ?? m.id} onChange={(v) => onPick(v, true)} options={m.levels} /></div>}
+        </div>; })}
+      </div>)}
+      {!all.length && <div className="ver-none">{looking ? `Asking ${p.name} which models you have` : <>{`${p.name} didn't send its list.`}<button type="button" className="btn" onClick={() => void loadModels(ai, 0)}>Try again</button></>}</div>}
+      {find && !list.length && <div className="ver-none">No model by that name.</div>}
+    </div>
+  </>;
+}
+// What it will answer with, in words: "Opus 5.6", or what Automatic comes down to.
+function useModelName(ai: ProviderId, id?: string) { const { models, auto } = useModels(ai); const short = (s?: string) => s?.replace(new RegExp(`^${provider(ai).name} (?=[A-Za-z])`), ""); return { exact: short(sayModel(models, id)), auto: short(sayModel(models, auto)) }; }
+function ModelLine({ ai, id }: { ai: ProviderId; id?: string }) { const n = useModelName(ai, id); return <small>{n.exact ?? n.auto ?? "Automatic"}</small>; }
+
 export function AiPicker({ ai, models = {}, depth = "normal", onAi, onModel, onDepth, small, label = "Choose who answers" }: {
   ai: ProviderId; models?: ChatMeta["models"]; depth?: ChatMeta["depth"]; onAi: (ai: ProviderId) => void; onModel?: (ai: ProviderId, m?: string) => void; onDepth?: (d: NonNullable<ChatMeta["depth"]>) => void; small?: boolean; label?: string;
 }) {
-  const list = ready.use();
-  const p = provider(ai);
-  const live = useModels(ai);
-  const all = live.length ? live : p.models;
-  const chosen = all.find((m) => m.id === models[ai]);
-  const [more, setMore] = useState(false);
-  return <Pop label={label} width={372} className="picker" button={(on, toggle) => <button type="button" className="btn btn-pick" data-small={small || undefined} aria-expanded={on} onClick={() => { void findAis(); void loadLeft(); setMore(false); toggle(); }}><AiMark ai={ai} size={26} /><span className="pick-name">{p.name}{chosen && <small>{chosen.name}</small>}</span><G n="down" s={16} /></button>}>
-    {(close) => more ? <>
-      <button className="row row-back" onClick={() => setMore(false)}><G n="left" s={18} />{p.name} versions</button>
-      <div className="pop-scroll">
-        <button className="row" aria-pressed={!models[ai]} onClick={() => { onModel?.(ai, undefined); close(); }}><span className="row-text"><b>Automatic</b><small>{p.name} picks the right one</small></span>{!models[ai] && <G n="check" s={18} />}</button>
-        {all.map((m) => <button key={m.id} className="row" aria-pressed={models[ai] === m.id} onClick={() => { onModel?.(ai, m.id); close(); }}><span className="row-text"><b>{m.name}</b>{m.note && <small>{m.note}</small>}</span>{models[ai] === m.id && <G n="check" s={18} />}</button>)}
-      </div>
-    </> : <>
+  const list = ready.use(), p = provider(ai), name = useModelName(ai, models[ai]);
+  const [more, setMore] = useState<ProviderId | null>(null);
+  return <Pop label={label} width={400} className="picker" button={(on, toggle) => <button type="button" className="btn btn-pick" data-small={small || undefined} aria-expanded={on} onClick={() => { void findAis(); void loadLeft(); setMore(null); toggle(); }}><AiMark ai={ai} size={26} /><span className="pick-name">{p.name}{onModel && (name.exact ?? name.auto) && <small>{name.exact ?? name.auto}</small>}</span><G n="down" s={16} /></button>}>
+    {(close) => more ? <Versions ai={more} chosen={models[more]} onBack={() => setMore(null)} onPick={(m, stay) => { onModel?.(more, m); if (more !== ai) onAi(more); if (!stay) close(); }} /> : <>
       <div className="pop-title">Who should answer?</div>
-      {PROVIDERS.map((x) => { const on = isReady(list, x.id); return <button key={x.id} className="row row-ai" data-off={!on || undefined} aria-pressed={x.id === ai} onClick={() => { if (!on) { close(); goTo({ at: "settings" }); return; } onAi(x.id); close(); }}>
-        <AiMark ai={x.id} size={36} lit={x.id === ai} /><span className="row-text"><b>{x.name}</b><small>{x.good}</small></span>{on ? <Allowance ai={x.id} /> : <span className="row-do">Set up</span>}
-      </button>; })}
-      {(onModel || onDepth) && <div className="pop-foot">
-        {onDepth && (ai === "claude" || ai === "gpt") && <div className="pop-line"><span>Thinking</span><Switch label="How long to think" value={depth} onChange={onDepth} options={[{ id: "quick", name: "Quick" }, { id: "normal", name: "Normal" }, { id: "deep", name: "Deep" }]} /></div>}
-        {onModel && all.length > 0 && <button className="row" onClick={() => setMore(true)}><span className="row-text"><b>Version</b><small>{chosen?.name ?? "Automatic"}</small></span><G n="right" s={18} /></button>}
-      </div>}
+      {PROVIDERS.map((x) => { const on = isReady(list, x.id); return <div key={x.id} className="ai-line" data-on={x.id === ai || undefined}>
+        <button type="button" className="row row-ai" data-off={!on || undefined} aria-pressed={x.id === ai} title={x.good} onClick={() => { if (!on) { close(); goTo({ at: "settings" }); return; } onAi(x.id); close(); }}>
+          <AiMark ai={x.id} size={36} lit={x.id === ai} /><span className="row-text"><b>{x.name}</b>{on && onModel ? <ModelLine ai={x.id} id={models[x.id]} /> : <small>{x.good}</small>}</span>{on ? <Allowance ai={x.id} /> : <span className="row-do">Set up</span>}
+        </button>
+        {on && onModel && <button type="button" className="ai-more" aria-label={`Choose the ${x.name} model`} title={`Choose the ${x.name} model`} onClick={() => setMore(x.id)}><G n="right" s={18} /></button>}
+      </div>; })}
+      {onDepth && (ai === "claude" || ai === "gpt") && <div className="pop-foot"><div className="pop-line"><span>Thinking</span><Switch label="How long to think" value={depth} onChange={onDepth} options={[{ id: "quick", name: "Quick" }, { id: "normal", name: "Normal" }, { id: "deep", name: "Deep" }]} /></div></div>}
     </>}
   </Pop>;
 }
 
-export function GroupPicker({ everyone, lead, discuss, onChange }: { everyone: ProviderId[]; lead: ProviderId; discuss: boolean; onChange: (p: { everyone?: ProviderId[]; lead?: ProviderId; discuss?: boolean }) => void }) {
-  const list = ready.use();
-  return <Pop label="Choose who to ask" width={372} className="picker" button={(on, toggle) => <button type="button" className="btn btn-pick" aria-expanded={on} onClick={toggle}><span className="marks">{everyone.map((a) => <AiMark key={a} ai={a} size={26} />)}</span><span className="pick-name">{everyone.length} AIs</span><G n="down" s={16} /></button>}>
-    {() => <>
+export function GroupPicker({ everyone, lead, discuss, models = {}, onModel, onChange }: { everyone: ProviderId[]; lead: ProviderId; discuss: boolean; models?: ChatMeta["models"]; onModel: (ai: ProviderId, m?: string) => void; onChange: (p: { everyone?: ProviderId[]; lead?: ProviderId; discuss?: boolean }) => void }) {
+  const list = ready.use(), [more, setMore] = useState<ProviderId | null>(null);
+  return <Pop label="Choose who to ask" width={400} className="picker" button={(on, toggle) => <button type="button" className="btn btn-pick" aria-expanded={on} onClick={() => { setMore(null); toggle(); }}><span className="marks">{everyone.map((a) => <AiMark key={a} ai={a} size={26} />)}</span><span className="pick-name">{everyone.length} AIs</span><G n="down" s={16} /></button>}>
+    {() => more ? <Versions ai={more} chosen={models[more]} onBack={() => setMore(null)} onPick={(m, stay) => { onModel(more, m); if (!stay) setMore(null); }} /> : <>
       <div className="pop-title">Who should answer?</div>
-      {PROVIDERS.map((x) => { const on = isReady(list, x.id), yes = everyone.includes(x.id); return <button key={x.id} className="row row-ai" role="checkbox" aria-checked={yes} data-off={!on || undefined} disabled={on && yes && everyone.length <= 2} onClick={() => {
+      {PROVIDERS.map((x) => { const on = isReady(list, x.id), yes = everyone.includes(x.id); return <div key={x.id} className="ai-line" data-on={yes || undefined}><button type="button" title={x.good} className="row row-ai" role="checkbox" aria-checked={yes} data-off={!on || undefined} disabled={on && yes && everyone.length <= 2} onClick={() => {
         if (!on) { goTo({ at: "settings" }); return; }
         const next = yes ? everyone.filter((a) => a !== x.id) : [...everyone, x.id];
         onChange({ everyone: next, lead: next.includes(lead) ? lead : next[0] });
-      }}><AiMark ai={x.id} size={36} lit={yes} /><span className="row-text"><b>{x.name}</b><small>{x.good}</small></span>{on ? <span className="tick" data-on={yes || undefined}>{yes && <G n="check" s={15} />}</span> : <span className="row-do">Set up</span>}</button>; })}
+      }}><AiMark ai={x.id} size={36} lit={yes} /><span className="row-text"><b>{x.name}</b>{on ? <ModelLine ai={x.id} id={models[x.id]} /> : <small>{x.good}</small>}</span>{on ? <span className="tick" data-on={yes || undefined}>{yes && <G n="check" s={15} />}</span> : <span className="row-do">Set up</span>}</button>
+        {on && <button type="button" className="ai-more" aria-label={`Choose the ${x.name} model`} title={`Choose the ${x.name} model`} onClick={() => setMore(x.id)}><G n="right" s={18} /></button>}</div>; })}
       <div className="pop-foot">
         <div className="pop-line"><span>Final answer by</span><Switch label="Who writes the final answer" value={lead} onChange={(v) => onChange({ lead: v })} options={everyone.map((a) => ({ id: a, name: provider(a).name }))} /></div>
         <label className="row row-check"><span className="row-text"><b>Let them discuss it first</b><small>Each reads the others and says what it would change. Slower, and uses more of each plan.</small></span><input type="checkbox" className="toggle-in" checked={discuss} onChange={(e) => onChange({ discuss: e.target.checked })} /></label>
@@ -125,11 +146,26 @@ export function AccessPicker({ access, onChange }: { access: Access; onChange: (
   </Pop>;
 }
 
+// Claude working in the person's own Chrome, through its extension.
+export function ChromePicker({ chrome, onChange, onAgain }: { chrome?: boolean; onChange: (on: boolean) => void; onAgain?: () => void }) {
+  const { installed } = useChrome(), on = usesChrome({ chrome });
+  const name = on ? "Chrome is connected" : "Chrome is off";
+  const row = (v: boolean, title: string, what: string) => (close: () => void) => <button className="row row-tall" aria-pressed={v === on} onClick={() => { close(); if (v !== on) onChange(v); }}><G n={v ? "globe" : "close"} /><span className="row-text"><b>{title}</b><small>{what}</small></span>{v === on && <G n="check" s={18} />}</button>;
+  return <Pop label="Chrome" width={340} button={(open, toggle) => <button type="button" className="btn btn-quiet btn-chrome" data-on={on || undefined} aria-expanded={open} onClick={() => { void lookForChrome(); toggle(); }} title={name} aria-label={name}><G n="globe" s={18} /><span>Chrome</span></button>}>
+    {(close) => installed ? <><div className="pop-title">Can Claude use your Chrome?</div>
+      {row(true, "Connected", "It can open pages, read them and click for you.")(close)}
+      {row(false, "Disconnected", "It leaves your browser alone.")(close)}
+      {on && onAgain && <button className="row" onClick={() => { close(); onAgain(); }}><G n="again" />Reconnect</button>}</>
+    : <><div className="pop-title">Let Claude use your Chrome</div><p className="pop-say">Add Claude's extension to Chrome and sign in there with the same Claude account. Then come back here.</p>
+      <button className="row" onClick={() => { close(); openUrl("https://claude.ai/chrome").catch((e) => note(String(e))); }}><G n="globe" />Get the extension</button></>}
+  </Pop>;
+}
+
 const FIT: TightRule[] = [{ box: ".composer-set .btn-quiet", text: "span" }];
 export interface Sent { text: string; files: string[] }
-export default function Composer({ onSend, placeholder, autoFocus, children, sendLabel = "Send", busy, onStop, keep, seed, accept, disabled }: {
+export default function Composer({ onSend, placeholder, autoFocus, children, above, sendLabel = "Send", busy, onStop, onOther, keep, seed, accept, disabled }: { above?: React.ReactNode;
   onSend: (s: Sent) => void | boolean; placeholder: string; autoFocus?: boolean; children?: React.ReactNode; sendLabel?: string;
-  busy?: boolean; onStop?: () => void; keep?: string; seed?: { text?: string; files?: string[]; n: number }; accept?: (p: string) => boolean; disabled?: boolean;
+  busy?: boolean; onStop?: () => void; onOther?: { name: string; hint: string; send: (s: Sent) => void }; keep?: string; seed?: { text?: string; files?: string[]; n: number }; accept?: (p: string) => boolean; disabled?: boolean;
 }) {
   // Half-written messages survive leaving the screen.
   const [text, setText] = useState(() => (keep && sessionStorage.getItem(`draft-${keep}`)) || "");
@@ -161,8 +197,8 @@ export default function Composer({ onSend, placeholder, autoFocus, children, sen
   }, []);
 
   const can = (!!text.trim() || files.length > 0) && !disabled;
-  function submit() { if (!can) return; const key = keep && `draft-${keep}`, was = text; if (key) sessionStorage.removeItem(key); if (onSend({ text: text.trim(), files }) === false) { if (key) sessionStorage.setItem(key, was); return; } setText(""); setFiles([]); }
-  function keys(e: KeyboardEvent<HTMLTextAreaElement>) { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }
+  function submit(other = false) { if (!can) return; const key = keep && `draft-${keep}`, was = text; if (key) sessionStorage.removeItem(key); if ((other && onOther ? onOther.send({ text: text.trim(), files }) : onSend({ text: text.trim(), files })) === false) { if (key) sessionStorage.setItem(key, was); return; } setText(""); setFiles([]); }
+  function keys(e: KeyboardEvent<HTMLTextAreaElement>) { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(!!busy && (e.metaKey || e.ctrlKey)); } }
   async function paste(e: ClipboardEvent<HTMLTextAreaElement>) {
     const pics = [...e.clipboardData.files];
     if (!pics.length) return;
@@ -178,13 +214,15 @@ export default function Composer({ onSend, placeholder, autoFocus, children, sen
 
   return <form ref={root} className="composer" data-busy={busy || undefined} onPointerMove={glow} onSubmit={(e) => { e.preventDefault(); submit(); }} onDragOver={(e: DragEvent) => e.preventDefault()} onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); box.current?.focus(); } }}>
     {files.length > 0 && <div className="composer-files">{files.map((f) => <Thumb key={f} path={f} onRemove={() => setFiles((x) => x.filter((y) => y !== f))} />)}</div>}
+    {above && <div className="composer-above">{above}</div>}
     <textarea ref={box} value={text} autoFocus={autoFocus} rows={1} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setText(e.target.value)} onKeyDown={keys} onPaste={(e) => void paste(e)} spellCheck />
     <div className="composer-row">
       <button type="button" className="btn btn-quiet btn-icon" onClick={() => void browse()} aria-label="Attach files" title="Attach files"><G n="plus" /></button>
       {shots !== null && <Shots shots={shots} files={files} onToggle={(p) => (files.includes(p) ? setFiles((x) => x.filter((y) => y !== p)) : add([p]))} />}
       <div className="composer-set">{children}</div>
+      {busy && can && onOther && <button type="button" className="btn btn-quiet btn-other" title={`${onOther.hint} (⌘ Return)`} onClick={() => submit(true)}>{onOther.name}</button>}
       {busy && !can ? <button type="button" className="btn btn-send" data-stop onClick={onStop}><G n="stop" /><span>Stop</span></button>
-        : <button type="submit" className="btn btn-send" disabled={!can} aria-label={busy ? "Add" : sendLabel}><span>{busy ? "Add" : sendLabel}</span><G n="up" /></button>}
+        : <button type="submit" className="btn btn-send" disabled={!can} aria-label={sendLabel}><span>{sendLabel}</span><G n="up" /></button>}
     </div>
   </form>;
 }

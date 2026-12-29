@@ -3,6 +3,7 @@
 //   Codex         app-server JSON-RPC
 //   Antigravity, Grok, OpenCode   the Agent Client Protocol
 // Pure: lines in, lines and events out. No Tauri, no React, so it runs in tests.
+import { acpModels, codexModels } from "./models.ts";
 import type { Access, Adapter, AdapterOptions, AiEvent, Ask, Block, ProviderId, Reply, StepBlock, StepKind } from "./types.ts";
 
 type Json = Record<string, any>;
@@ -10,8 +11,12 @@ type Json = Record<string, any>;
 export function makeAdapter(ai: ProviderId, o: AdapterOptions): Adapter {
   if (ai === "claude") return claudeAdapter(o);
   if (ai === "gpt") return codexAdapter(o);
-  return acpAdapter(o);
+  return acpAdapter(ai, o);
 }
+
+// Who can take in something new while still working, the way a terminal does. The
+// others have to stop what they are doing first, then carry on with it.
+export const joins = (ai: ProviderId) => ai === "claude" || ai === "gpt" || ai === "gemini";
 
 // ── Plain words ──────────────────────────────────────────────────────────────
 
@@ -167,7 +172,10 @@ function claudeAdapter(o: AdapterOptions): Adapter {
   let n = 0;
   let message = "";       // streaming blocks are numbered per message
   let stopping = false;
+  let busy = false;       // writing, whoever asked
+  let mine = "";          // the message sent last, until Claude says it has read it
   const streamed = new Set<string>();
+  const unheard = new Set<string>(); // added mid-answer, not yet picked up
   const steps = new Map<string, StepBlock>();
   const out = (m: Json) => JSON.stringify(m);
   const allow = (id: string, input: unknown, more: Json = {}) => out({ type: "control_response", response: { subtype: "success", request_id: id, response: { behavior: "allow", updatedInput: input, ...more } } });
@@ -176,8 +184,16 @@ function claudeAdapter(o: AdapterOptions): Adapter {
   return {
     open: () => [],
     tighten: (a) => [out({ type: "control_request", request_id: `rules-${++n}`, request: { subtype: "apply_flag_settings", settings: { permissions: { ask: ["Bash", "Edit", "Write", "NotebookEdit"] } } } }), out({ type: "control_request", request_id: `mode-${++n}`, request: { subtype: "set_permission_mode", mode: a === "look" ? "plan" : "manual" } })],
-    say: (text, files) => { stopping = false; return [out({ type: "user", message: { role: "user", content: [{ type: "text", text: withFiles(text, files) }] } })]; },
-    stop: () => { stopping = true; return [out({ type: "control_request", request_id: `stop-${++n}`, request: { subtype: "interrupt" } })]; },
+    say: (text, files) => { stopping = false; busy = true; mine = crypto.randomUUID(); return [out({ type: "user", uuid: mine, message: { role: "user", content: [{ type: "text", text: withFiles(text, files) }] } })]; },
+    more: (id, text, files) => { unheard.add(id); return { send: [out({ type: "user", uuid: id, message: { role: "user", content: [{ type: "text", text: withFiles(text, files) }] } })], events: [] }; },
+    chrome: () => [out({ type: "control_request", request_id: `browser-${++n}`, request: { subtype: "mcp_toggle", serverName: "claude-in-chrome", enabled: true } }), out({ type: "control_request", request_id: `chrome-${++n}`, request: { subtype: "mcp_reconnect", serverName: "claude-in-chrome" } })],
+    stop: () => {
+      stopping = true;
+      // Take back what it hasn't read, or it would start on that the moment it stops.
+      const back = [...unheard].map((id) => out({ type: "control_request", request_id: `back-${++n}`, request: { subtype: "cancel_async_message", message_uuid: id } }));
+      unheard.clear();
+      return [...back, out({ type: "control_request", request_id: `stop-${++n}`, request: { subtype: "interrupt" } })];
+    },
     answer(ask, answer) {
       const { request_id, input, suggestions } = ask.raw as Json;
       if (typeof answer === "object") {
@@ -195,9 +211,11 @@ function claudeAdapter(o: AdapterOptions): Adapter {
       // Helpers talk to Claude, not to the person.
       const nested = !!m.parent_tool_use_id;
       if (m.type === "system" && m.subtype === "init" && m.session_id) events.push({ t: "session", id: m.session_id });
+      else if (m.type === "system" && m.subtype === "background_tasks_changed") events.push({ t: "behind", tasks: (m.tasks ?? []).map((t: Json) => oneLine(String(t.description || "Something"), 70)) });
+      else if (m.type === "control_response" && String(m.response?.request_id).startsWith("chrome-")) events.push({ t: "chrome", error: m.response.subtype === "error" ? String(m.response.error || "It didn't connect.") : undefined });
       else if (m.type === "stream_event" && !nested) {
         const e = m.event ?? {};
-        if (e.type === "message_start") message = e.message?.id ?? `m${++n}`;
+        if (e.type === "message_start") { message = e.message?.id ?? `m${++n}`; if (!busy) { busy = true; events.push({ t: "alone" }); } }
         else if (e.type === "content_block_delta") {
           const id = `${message}:${e.index}`;
           if (e.delta?.type === "text_delta") { streamed.add(message); events.push({ t: "text", id, delta: e.delta.text }); }
@@ -213,6 +231,9 @@ function claudeAdapter(o: AdapterOptions): Adapter {
             events.push({ t: "block", block: step });
           }
         });
+      } else if (m.type === "user" && m.isReplay) {
+        if (m.uuid === mine) mine = "";
+        if (unheard.delete(m.uuid)) events.push({ t: "heard", id: m.uuid });
       } else if (m.type === "user" && !nested && Array.isArray(m.message?.content)) {
         for (const b of m.message.content) {
           const step = b.type === "tool_result" ? steps.get(b.tool_use_id) : undefined;
@@ -242,10 +263,15 @@ function claudeAdapter(o: AdapterOptions): Adapter {
       } else if (m.type === "control_cancel_request") events.push({ t: "unask", id: m.request_id });
       else if (m.type === "result") {
         if (m.session_id) events.push({ t: "session", id: m.session_id });
+        // Claude also takes a turn when something it left running ends, often just before it
+        // reads a new message. The end of that turn isn't the end of the answer.
+        if (mine && !stopping && m.origin?.kind && m.origin.kind !== "human") return { send: [], events };
+        // Something was added too late for this answer: it goes straight on with that.
+        if (unheard.size && !stopping) return { send: [], events };
         const failed = m.is_error || (m.subtype && m.subtype !== "success");
         const why = m.result || (Array.isArray(m.errors) ? m.errors.join("\n") : "") || "Claude stopped early.";
         events.push({ t: "done", stopped: stopping || undefined, error: failed && !stopping ? String(why) : undefined });
-        stopping = false;
+        stopping = false; busy = false; mine = "";
       }
       return { send: [], events };
     },
@@ -260,6 +286,8 @@ function codexAdapter(o: AdapterOptions): Adapter {
   let turn = "";
   let waiting: string[] | null = [];   // turns asked for before the thread is open
   let lastError = "";
+  let early: [string, string, string[]][] = []; // added before the turn had a number
+  const unheard = new Set<string>();
   const calls = new Map<number, string>();
   const changes = new Map<string, Json>();
   const out = (m: Json) => JSON.stringify(m);
@@ -271,6 +299,9 @@ function codexAdapter(o: AdapterOptions): Adapter {
     go: { approvalPolicy: "never", sandbox: "danger-full-access" },
     look: { approvalPolicy: "never", sandbox: "read-only" },
   }[o.access];
+  const input = (text: string, files: string[]) => [{ type: "text", text: withFiles(text, files), text_elements: [] }, ...files.filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f)).map((path) => ({ type: "localImage", path }))];
+  const steer = (id: string, text: string, files: string[]) => { unheard.add(id); return call("turn/steer", { threadId: thread, expectedTurnId: turn, clientUserMessageId: id, input: input(text, files) }); };
+  const begun = (id?: string) => { turn = id ?? turn; return turn ? early.splice(0).map((e) => steer(...e)) : []; };
   const start = () => call("thread/start", { cwd: o.folder, ...rules, ...(o.model ? { model: o.model } : {}) });
 
   function step(i: Json): Block | null {
@@ -308,17 +339,18 @@ function codexAdapter(o: AdapterOptions): Adapter {
     ],
     say(text, files) {
       lastError = "";
-      const pics = files.filter((f) => /\.(png|jpe?g|webp|gif)$/i.test(f));
+      turn = "";
       const build = () => call("turn/start", {
         threadId: thread,
         ...(o.depth && o.depth !== "normal" ? { effort: o.depth === "deep" ? "high" : "low" } : {}),
-        input: [{ type: "text", text: withFiles(text, files), text_elements: [] }, ...pics.map((path) => ({ type: "localImage", path }))],
+        input: input(text, files),
       });
       if (thread) return [build()];
       waiting?.push(JSON.stringify({ text, files }));
       return [];
     },
     retell(text) { if (waiting?.length) waiting[0] = JSON.stringify({ ...JSON.parse(waiting[0]), text }); },
+    more(id, text, files) { if (turn) return { send: [steer(id, text, files)], events: [] }; early.push([id, text, files]); return none(); },
     stop: () => (thread && turn ? [call("turn/interrupt", { threadId: thread, turnId: turn })] : []),
     answer(ask, answer) {
       const { id, method, params } = ask.raw as Json;
@@ -342,8 +374,8 @@ function codexAdapter(o: AdapterOptions): Adapter {
           events.push({ t: "session", id: thread });
           const queued = waiting ?? []; waiting = null;
           for (const q of queued) { const { text, files } = JSON.parse(q); send.push(...this.say(text, files)); }
-        } else if (method === "turn/start") turn = m.result?.turn?.id ?? turn;
-        else if (method === "model/list") events.push({ t: "models", models: (m.result?.data ?? []).filter((x: Json) => !x.hidden).map((x: Json) => ({ id: x.model ?? x.id, name: x.displayName ?? x.id, note: x.description || undefined })) });
+        } else if (method === "turn/start") send.push(...begun(m.result?.turn?.id));
+        else if (method === "model/list") events.push({ t: "models", ...codexModels(m.result?.data ?? []) });
         return { send, events };
       }
       if (m.id !== undefined) {
@@ -369,12 +401,13 @@ function codexAdapter(o: AdapterOptions): Adapter {
         return { send, events };
       }
       switch (m.method) {
-        case "turn/started": turn = p.turn?.id ?? turn; break;
+        case "turn/started": send.push(...begun(p.turn?.id)); break;
         case "item/agentMessage/delta": events.push({ t: "text", id: p.itemId, delta: p.delta }); break;
         case "item/reasoning/summaryTextDelta": events.push({ t: "thought", id: p.itemId, delta: p.delta }); break;
         case "item/started": case "item/completed": {
           const i: Json = p.item ?? {};
           if (i.type === "fileChange") changes.set(i.id, i);
+          if (i.type === "userMessage" && unheard.delete(i.clientId)) events.push({ t: "heard", id: i.clientId });
           if (i.type === "agentMessage" && m.method === "item/completed" && i.text) events.push({ t: "block", block: { kind: "text", id: i.id, text: i.text } });
           const b = step(i);
           if (b) events.push({ t: "block", block: b });
@@ -385,7 +418,7 @@ function codexAdapter(o: AdapterOptions): Adapter {
         case "turn/completed": {
           const t: Json = p.turn ?? {};
           if (t.id && turn && t.id !== turn) break; // a helper's turn
-          turn = "";
+          turn = ""; early = []; unheard.clear();
           events.push({ t: "done", stopped: t.status === "interrupted" || undefined, error: t.status === "failed" ? t.error?.message || lastError || "Codex stopped early." : undefined });
         }
       }
@@ -398,7 +431,7 @@ function codexAdapter(o: AdapterOptions): Adapter {
 
 const ACP_KIND: Record<string, StepKind> = { read: "read", edit: "edit", delete: "edit", move: "edit", search: "search", execute: "run", think: "plan", fetch: "web" };
 
-function acpAdapter(o: AdapterOptions): Adapter {
+function acpAdapter(ai: ProviderId, o: AdapterOptions): Adapter {
   let n = 0;
   let session = "";
   let quiet = false;                    // reopening a session replays it; we already have it
@@ -406,11 +439,17 @@ function acpAdapter(o: AdapterOptions): Adapter {
   let refused = false;                  // some tools end the turn when told no; that is not a stop
   let part = 0, last = "";              // consecutive chunks belong to one paragraph block
   const waiting: [string, string[]][] = [];
+  let current = 0;                      // the newest message we wait on; an older one ending is not the end
+  let added: [string, string, string[]][] = []; // for tools that must stop before they can hear more
+  const asked = new Set<number>();
   const calls = new Map<number, string>();
   const tools = new Map<string, Json>();
   const always = new Set<string>();     // "every time in this chat", kept here so it can't outlive the chat
   const out = (m: Json) => JSON.stringify({ jsonrpc: "2.0", ...m });
   const call = (method: string, params: Json) => { calls.set(++n, method); return out({ id: n, method, params }); };
+  const prompt = (text: string, files: string[]) => { const s = call("session/prompt", { sessionId: session, prompt: [{ type: "text", text: withFiles(text, files) }] }); current = n; last = ""; return s; };
+  // Everything added so far goes in as one message.
+  const goOn = () => { const all = added; added = []; return { send: [prompt(all.map((x) => x[1]).join("\n\n"), all.flatMap((x) => x[2]))], events: all.map((x): AiEvent => ({ t: "heard", id: x[0] })) }; };
   const fresh = () => call("session/new", { cwd: o.folder, mcpServers: [] });
 
   function describe(t: Json): Omit<StepBlock, "kind" | "id" | "state"> {
@@ -451,12 +490,22 @@ function acpAdapter(o: AdapterOptions): Adapter {
     say(text, files) {
       stopping = false; refused = false; last = "";
       if (!session) { waiting.push([text, files]); return []; }
-      return [call("session/prompt", { sessionId: session, prompt: [{ type: "text", text: withFiles(text, files) }] })];
+      return [prompt(text, files)];
+    },
+    more(id, text, files) {
+      added.push([id, text, files]);
+      if (!session || !current) return none();        // said as soon as it has opened
+      if (joins(ai)) return goOn();
+      if (added.length > 1) return none();            // already stopping for the first one
+      // Stopping while it waits for an answer: the question goes away with it.
+      const open = [...asked]; asked.clear();
+      return { send: [out({ method: "session/cancel", params: { sessionId: session } }), ...open.map((id) => out({ id, result: { outcome: { outcome: "cancelled" } } }))], events: open.map((id): AiEvent => ({ t: "unask", id: `acp-${id}` })) };
     },
     retell(text) { if (waiting.length) waiting[0] = [text, waiting[0][1]]; },
-    stop: () => { stopping = true; return session ? [out({ method: "session/cancel", params: { sessionId: session } })] : []; },
+    stop: () => { stopping = true; added = []; return session ? [out({ method: "session/cancel", params: { sessionId: session } })] : []; },
     answer(ask, answer) {
       const { id, options, key } = ask.raw as { id: number; options: Json[]; key?: string };
+      asked.delete(id);
       if (answer === "no") refused = true;
       if (answer === "always" && key) always.add(key);
       const want = answer === "no" ? ["reject_once", "reject_always"] : ["allow_once", "allow_always"];
@@ -473,7 +522,13 @@ function acpAdapter(o: AdapterOptions): Adapter {
           session = id; quiet = false;
           events.push({ t: "session", id });
           for (const [t, f] of waiting.splice(0)) send.push(...this.say(t, f));
+          if (added.length && current && joins(ai)) { const g = goOn(); send.push(...g.send); events.push(...g.events); }
         };
+        if (method === "session/prompt") {
+          if (m.id !== current) return none();
+          current = 0;
+          if (added.length && !stopping) return goOn();
+        }
         if (m.error) {
           if (method === "session/resume" || method === "session/load") { quiet = false; events.push({ t: "lost" }); send.push(fresh()); }
           else if (method) events.push({ t: "done", stopped: stopping || undefined, error: stopping ? undefined : m.error.data?.message || m.error.message || "It could not answer." });
@@ -487,10 +542,9 @@ function acpAdapter(o: AdapterOptions): Adapter {
           else if (caps.loadSession) { quiet = true; send.push(call("session/load", { sessionId: o.session, cwd: o.folder, mcpServers: [] })); }
           else { events.push({ t: "lost" }); send.push(fresh()); }
         } else if (method === "session/new" || method === "session/resume" || method === "session/load") {
-          const models = (r.models?.availableModels ?? []).map((x: Json) => ({ id: x.modelId, name: x.name, note: x.description || undefined }));
-          const option = (r.configOptions ?? []).find((c: Json) => c.id === "model" || c.category === "model");
-          const listed = models.length ? models : (option?.options ?? []).map((x: Json) => ({ id: x.value, name: String(x.name).replace(/^[^/]+\//, "") }));
-          if (listed.length) events.push({ t: "models", models: listed });
+          // With a model picked, or an old chat reopened, "current" is not what Automatic means.
+          const list = acpModels(ai, r);
+          if (list.models.length && !o.model && method === "session/new") events.push({ t: "models", ...list });
           opened(method === "session/new" ? r.sessionId : o.session!);
         } else if (method === "session/prompt") {
           const declined = r.stopReason === "refusal";
@@ -511,7 +565,7 @@ function acpAdapter(o: AdapterOptions): Adapter {
           : always.has(key) ? "yes"
           : access === "go" && m.params.options.some((x: Json) => x.kind === "allow_once" || x.kind === "allow_always") ? "yes"
           : null;
-        if (auto) send.push(...this.answer(ask, auto)); else events.push({ t: "ask", ask });
+        if (auto) send.push(...this.answer(ask, auto)); else { asked.add(m.id); events.push({ t: "ask", ask }); }
         return { send, events };
       }
       if (m.id !== undefined && m.method) return { send: [out({ id: m.id, error: { code: -32601, message: "Not supported in Mosaic" } })], events };

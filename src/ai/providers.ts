@@ -9,22 +9,20 @@ export interface Provider {
   logo: string;
   usage?: string;               // its row in the usage data
   get: { install: string; signIn: string; plan: string };
-  models: { id: string; name: string; note?: string }[]; // until the tool lists its own
 }
 
 // One colour of glass each, so you can tell who is talking without reading.
 export const PROVIDERS: Provider[] = [
   { id: "claude", name: "Claude", maker: "Anthropic", good: "Writing, code and long jobs", glass: "ember", logo: "/agent-logos/claude.svg", usage: "claude",
-    get: { install: "curl -fsSL https://claude.ai/install.sh | bash", signIn: "claude auth login", plan: "Uses your Claude plan" },
-    models: [{ id: "opus", name: "Opus", note: "Best all-round" }, { id: "fable", name: "Fable", note: "Hardest problems" }, { id: "sonnet", name: "Sonnet", note: "Quicker" }, { id: "haiku", name: "Haiku", note: "Fastest" }] },
+    get: { install: "curl -fsSL https://claude.ai/install.sh | bash", signIn: "claude auth login", plan: "Uses your Claude plan" } },
   { id: "gpt", name: "GPT", maker: "OpenAI", good: "Pictures, code and second opinions", glass: "teal", logo: "/agent-logos/openai.svg", usage: "codex",
-    get: { install: "npm install -g @openai/codex", signIn: "codex login", plan: "Uses your ChatGPT plan" }, models: [] },
+    get: { install: "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh", signIn: "codex login", plan: "Uses your ChatGPT plan" } },
   { id: "gemini", name: "Gemini", maker: "Google", good: "Quick answers and looking things up", glass: "violet", logo: "/agent-logos/gemini.svg", usage: "antigravity",
-    get: { install: "curl -fsSL https://antigravity.google/cli/install.sh | bash", signIn: "agy", plan: "Uses your Google account" }, models: [] },
+    get: { install: "curl -fsSL https://antigravity.google/cli/install.sh | bash", signIn: "agy", plan: "Uses your Google account" } },
   { id: "grok", name: "Grok", maker: "xAI", good: "News and blunt opinions", glass: "ink", logo: "/agent-logos/grok.svg",
-    get: { install: "curl -fsSL https://x.ai/cli/install.sh | bash", signIn: "grok login", plan: "Uses your Grok account" }, models: [] },
+    get: { install: "curl -fsSL https://x.ai/cli/install.sh | bash", signIn: "grok login", plan: "Uses your Grok account" } },
   { id: "open", name: "DeepSeek", maker: "OpenCode", good: "Free and low cost", glass: "cobalt", logo: "/agent-logos/deepseek.svg", usage: "deepseek",
-    get: { install: "curl -fsSL https://opencode.ai/install | bash", signIn: "opencode auth login", plan: "Free models, no account needed" }, models: [] },
+    get: { install: "curl -fsSL https://opencode.ai/install | bash", signIn: "opencode auth login", plan: "Free models, no account needed" } },
 ];
 export const provider = (id: ProviderId) => PROVIDERS.find((p) => p.id === id)!;
 

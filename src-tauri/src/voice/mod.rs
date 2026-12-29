@@ -228,6 +228,25 @@ fn chrono_secs(s: &str) -> Option<i64> {
     Some((era * 146097 + doe - 719468) * 86400 + t[0] * 3600 + t[1] * 60 + t[2])
 }
 
+/// The helper is built on Apple's SpeechAnalyzer, new in macOS 26. On anything older it can't even
+/// load, and macOS would show a crash report for it.
+#[tauri::command]
+pub fn voice_supported() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *OK.get_or_init(|| {
+            // Unreadable counts as supported: this must never switch voice off for someone who has it.
+            Command::new("/usr/bin/sw_vers").arg("-productVersion").output().ok().and_then(|o| new_enough(&String::from_utf8_lossy(&o.stdout))).unwrap_or(true)
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn new_enough(version: &str) -> Option<bool> { version.trim().split('.').next()?.parse::<u32>().ok().map(|v| v >= 26) }
+
 pub fn start(app: &AppHandle) {
     let voice = Arc::new(Voice { stdin: Mutex::new(None), jobs: Mutex::new(None), perm_waiters: Mutex::new(Vec::new()) });
     app.manage(voice.clone());
@@ -236,6 +255,7 @@ pub fn start(app: &AppHandle) {
 
     #[cfg(target_os = "macos")]
     {
+        if !voice_supported() { return; }
         let exe = std::env::current_exe().ok();
         let helper = exe.as_ref().and_then(|e| e.parent()).map(|d| d.join("mosaic-voice"));
         let Some(helper) = helper.filter(|p| p.exists()) else {
@@ -380,4 +400,12 @@ pub async fn voice_permission(state: tauri::State<'_, Arc<Voice>>, kind: String,
     tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(wait)).unwrap_or(false))
         .await
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn voice_needs_macos_26() {
+        assert_eq!(["13.6.1\n", "15.7", "26.0", "27.1.2", "", "x"].map(super::new_enough), [Some(false), Some(false), Some(true), Some(true), None, None]);
+    }
 }

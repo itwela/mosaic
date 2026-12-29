@@ -6,23 +6,29 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { v4 as uuid } from "uuid";
 import { isPermission, makeAdapter } from "./protocol.ts";
+import { modelProbe, type ModelList } from "./models.ts";
 import { full } from "./home.ts";
 import { comparePrompt, finalPrompt, missed, said, titleFrom, withStory } from "./story.ts";
-import type { Access, Adapter, AiEvent, Answer, Ask, Block, Chat, ChatMeta, ModelInfo, ProviderId, Turn } from "./types.ts";
+import type { Access, Adapter, AiEvent, Answer, Ask, Block, Chat, ChatMeta, ProviderId, Turn } from "./types.ts";
 
-interface Waiting { text: string; files: string[]; id: string }
-interface Live extends Chat { loaded: boolean; asks: { ai: ProviderId; ask: Ask }[]; next: Waiting[]; busy: boolean }
+// `now`: it should go into the answer being written. `given`: the AI has it and will read it at its next step.
+interface Waiting { text: string; files: string[]; id: string; now?: boolean; given?: boolean }
+interface Live extends Chat { loaded: boolean; asks: { ai: ProviderId; ask: Ask }[]; next: Waiting[]; busy: boolean; behind?: string[]; linkChrome?: boolean }
 interface Run {
   key: string; chat: string; ai: ProviderId; adapter: Adapter; setup: string;
   turn: string | null; alive: boolean; used: number; hadSession: boolean;
   finish?: (r: { stopped?: boolean; error?: string }) => void;
   again?: () => string; // the same message with the whole story, for a session that was lost
   lost?: boolean; files?: string[];
+  said?: boolean;     // the message it is answering has gone in, so more can follow
+  behind?: number;    // how many things it left running; closing it would end them
+  chromeBack?: (error?: string) => void;
+  parts?: string[];   // the pieces of this answer: a message added midway starts a new one
 }
 
 const chats = new Map<string, Live>();
 const runs = new Map<string, Run>();
-const models: Partial<Record<ProviderId, ModelInfo[]>> = readJson("mosaic-models", {});
+const models: Partial<Record<ProviderId, ModelList & { at: number }>> = readJson("mosaic-model-lists", {});
 let viewing: string | null = null;
 let loaded = false;
 
@@ -43,9 +49,35 @@ const useVersion = () => useSyncExternalStore(subscribe, () => version);
 
 export function useChat(id: string | null): Live | null { useVersion(); return id ? chats.get(id) ?? null : null; }
 export function useChats(): Live[] { useVersion(); return [...chats.values()].filter((c) => c.turns.length || !c.loaded).sort((a, b) => b.meta.at - a.meta.at); }
-export function useModels(ai: ProviderId): ModelInfo[] { useVersion(); return models[ai] ?? []; }
+const NO_LIST: ModelList = { models: [] };
+export function useModels(ai: ProviderId): ModelList & { looking: boolean } { useVersion(); return { ...(models[ai] ?? NO_LIST), looking: probes.has(ai) }; }
+export function useAllModels(): Partial<Record<ProviderId, ModelList>> { useVersion(); return models; }
 export const isLoaded = () => loaded;
 export type { Live };
+
+// ── Which models there are ───────────────────────────────────────────────────
+const probes = new Map<ProviderId, { read: (line: string) => void; end: () => void }>();
+const PROBE = "models:";
+function keepModels(ai: ProviderId, list: ModelList) {
+  if (!list.models.length) return;
+  models[ai] = { ...list, at: Date.now() };
+  try { localStorage.setItem("mosaic-model-lists", JSON.stringify(models)); } catch { /* full */ }
+  changed();
+}
+// Asks the tool itself, a few times a day at most, so a new model shows up on its own.
+export async function loadModels(ai: ProviderId, olderThan = 6 * 3600e3): Promise<void> {
+  if (probes.has(ai) || Date.now() - (models[ai]?.at ?? 0) < olderThan) return;
+  const id = PROBE + ai, folder = full("~/.mosaic"), probe = modelProbe(ai, folder);
+  const put = async (lines: string[]) => { for (const line of lines) await invoke("engine_send", { id, line }); };
+  await new Promise<void>((done) => {
+    const timer = setTimeout(done, 25000), end = () => { clearTimeout(timer); done(); };
+    probes.set(ai, { end, read: (line) => { const r = probe.read(line); if (r.list) keepModels(ai, r.list); if (r.list || r.failed) end(); else if (r.send.length) put(r.send).catch(end); } });
+    changed();
+    void startChats().then(() => invoke("engine_start", { id, options: { provider: ai, cwd: folder, access: "look", model: null, effort: null, resume: null } })).then(() => put(probe.open)).catch(end);
+  });
+  probes.delete(ai); changed();
+  await invoke("engine_stop", { id }).catch(() => {});
+}
 
 // ── Keeping them ─────────────────────────────────────────────────────────────
 // Saved a moment after each change, and at least every two seconds while an
@@ -81,6 +113,7 @@ export function startChats(): Promise<void> {
     changed(true);
     window.addEventListener("beforeunload", saveAllNow);
     setInterval(tidy, 60000);
+    void lookForChrome(); window.addEventListener("focus", () => void lookForChrome());
   })());
 }
 
@@ -104,7 +137,7 @@ export function view(id: string | null) {
   badge();
 }
 
-export interface NewChat { ai: ProviderId; folder: string; access: Access; project?: string; everyone?: ProviderId[]; discuss?: boolean; models?: ChatMeta["models"]; depth?: ChatMeta["depth"] }
+export interface NewChat { ai: ProviderId; folder: string; access: Access; project?: string; everyone?: ProviderId[]; discuss?: boolean; models?: ChatMeta["models"]; depth?: ChatMeta["depth"]; chrome?: boolean }
 export function newChat(o: NewChat): string {
   const now = Date.now();
   const meta: ChatMeta = { id: uuid(), title: "New chat", sessions: {}, seen: {}, created: now, at: now, ...o, folder: full(o.folder) };
@@ -157,14 +190,49 @@ export async function adoptPast(p: { provider: "claude" | "gpt"; id: string; tit
 
 // ── Talking ──────────────────────────────────────────────────────────────────
 
-export function send(id: string, text: string, files: string[] = []) {
+// While an AI is working, `now` puts the message into the answer being written; otherwise it waits its turn.
+export function send(id: string, text: string, files: string[] = [], now = false) {
   const c = chats.get(id);
   if (!c || (!text.trim() && !files.length)) return;
-  if (c.busy) { c.next.push({ id: uuid(), text, files }); changed(true); return; }
+  if (c.busy) { const item = { id: uuid(), text, files }; c.next = [...c.next, item]; if (now) sendNow(id, item.id); changed(true); return; }
   if (!c.loaded) { void openChat(id).then(() => { if (c.loaded) send(id, text, files); }); return; }
   void round(c, text, files);
 }
-export function unqueue(id: string, item: string) { const c = chats.get(id); if (c) { c.next = c.next.filter((n) => n.id !== item); changed(true); } }
+export function unqueue(id: string, item: string) { const c = chats.get(id); if (c) { c.next = c.next.filter((n) => n.id !== item || n.given); changed(true); } }
+
+export const canJoin = (m: ChatMeta) => !(m.everyone && m.everyone.length > 1);
+export function sendNow(id: string, item: string) {
+  const c = chats.get(id);
+  if (!c?.busy || !canJoin(c.meta)) return;
+  c.next = c.next.map((n) => (n.id === item ? { ...n, now: true } : n));
+  give(c); changed(true);
+}
+// Hands over what should go in now. If the AI is still starting up, `speak` calls this again when it's ready.
+function give(c: Live) {
+  const run = [...runs.values()].find((r) => r.chat === c.meta.id && r.turn && r.finish && r.said);
+  if (!run) return;
+  for (const n of c.next.filter((x) => x.now && !x.given)) {
+    c.next = c.next.map((x) => (x.id === n.id ? { ...x, given: true } : x));
+    const r = run.adapter.more(n.id, n.text || "Please look at the attached files.", n.files);
+    if (r.send.length) transmit(run, r.send).catch(() => {});
+    for (const e of r.events) take(c, run, e);
+  }
+}
+// The AI has read it: what it wrote before stays above the message, what comes next goes below.
+function heard(c: Live, run: Run, id: string) {
+  const item = c.next.find((n) => n.id === id), i = c.turns.findIndex((t) => t.id === run.turn);
+  if (!item || i < 0) return;
+  c.next = c.next.filter((n) => n !== item);
+  const at = Date.now(), t = c.turns[i];
+  const you: Turn = { id, role: "you", at, blocks: [{ kind: "text", id: "a", text: item.text }], files: item.files.length ? item.files : undefined, to: [run.ai], state: "done" };
+  if (!t.blocks.length) c.turns = [...c.turns.slice(0, i), you, { ...t, at }, ...c.turns.slice(i + 1)];
+  else {
+    const next: Turn = { ...t, id: uuid(), at, blocks: [], state: "working" };
+    c.turns = [...c.turns.slice(0, i), { ...t, state: "done", ms: at - t.at }, you, next, ...c.turns.slice(i + 1)];
+    run.turn = next.id; run.parts = [...(run.parts ?? []), next.id];
+  }
+  touch(c, item.text);
+}
 
 async function round(c: Live, text: string, files: string[]) {
   const everyone = c.meta.everyone && c.meta.everyone.length > 1 ? c.meta.everyone : null;
@@ -192,12 +260,19 @@ async function round(c: Live, text: string, files: string[]) {
     // Each has heard everything up to its own last words; the rest it gets next time.
     for (const t of answers) if (t.state === "done") c.meta.seen[t.ai!] = c.turns.map((x) => x.ai === t.ai && x.state === "done").lastIndexOf(true) + 1;
   }
+  over(c);
+}
+
+// Nobody is working in this chat any more: say so, and start on what was waiting.
+function over(c: Live) {
   c.busy = false;
   if (viewing !== c.meta.id || document.hidden || !document.hasFocus()) c.meta = { ...c.meta, unread: true };
   touch(c);
   badge();
   if (chats.get(c.meta.id) !== c) return;
-  const next = c.next.shift();
+  // Something that never got read before the answer ended is simply the next message.
+  const [next, ...rest] = c.next.map((n) => ({ id: n.id, text: n.text, files: n.files }));
+  c.next = rest;
   if (next) void round(c, next.text, next.files);
 }
 
@@ -213,11 +288,13 @@ async function speak(c: Live, ai: ProviderId, words: (ai: ProviderId) => string,
   const turn: Turn = { id: uuid(), role: "ai", ai, at: Date.now(), blocks: [], state: "working", stage };
   const first = words(ai), upto = c.turns.length;
   c.turns.push(turn); changed(true);
+  let mine: Run | undefined;
   const result = await new Promise<{ stopped?: boolean; error?: string }>((finish) => {
     void (async () => {
       try {
         const run = await ready(c, ai, access);
-        run.turn = turn.id; run.finish = finish; run.used = Date.now();
+        mine = run;
+        run.turn = turn.id; run.parts = [turn.id]; run.said = false; run.finish = finish; run.used = Date.now();
         run.again = () => {
           c.meta = { ...c.meta, seen: { ...c.meta.seen, [ai]: 0 } };
           return stage === "compare" || stage === "final" ? withStory(missed(c, ai, upto), first) : words(ai);
@@ -225,22 +302,42 @@ async function speak(c: Live, ai: ProviderId, words: (ai: ProviderId) => string,
         if (stopAsked.delete(turn.id)) { finish({ stopped: true }); return; }
         run.files = files;
         await transmit(run, run.adapter.say(run.lost ? run.again() : first, files));
+        run.said = true;
+        if (c.next.some((n) => n.now)) { give(c); changed(true); }
       } catch (e) { finish({ error: String(e) }); }
     })();
   });
-  const live = c.turns.find((t) => t.id === turn.id) ?? turn;
+  return ended(c, ai, turn, mine, result);
+}
+
+function ended(c: Live, ai: ProviderId, turn: Turn, mine: Run | undefined, result: { stopped?: boolean; error?: string }): Turn {
+  const { stage } = turn;
+  const end = runs.get(runKey(c, ai))?.turn ?? mine?.turn ?? turn.id, parts = mine?.parts ?? [turn.id];
+  const settle = (bs: Block[]) => bs.map((b): Block => (b.kind === "step" && b.state === "working" ? { ...b, state: result.error || result.stopped ? "failed" : "done" } : b));
+  c.turns = c.turns.map((t) => (t.id !== end && parts.includes(t.id) ? { ...t, blocks: settle(t.blocks) } : t));
+  const live = c.turns.find((t) => t.id === end) ?? turn;
   live.state = result.error ? "failed" : result.stopped ? "stopped" : "done";
   live.error = result.error;
   live.ms = Date.now() - live.at;
-  live.blocks = live.blocks.map((b) => (b.kind === "step" && b.state === "working" ? { ...b, state: result.error || result.stopped ? "failed" : "done" } : b));
+  live.blocks = settle(live.blocks);
   const run = runs.get(runKey(c, ai));
   // After an error, start fresh next time: the tool may never have opened properly.
-  if (run) { run.turn = null; run.finish = undefined; run.again = undefined; run.lost = false; run.used = Date.now(); if (result.error) close(run); }
+  if (run) { run.turn = null; run.said = false; run.finish = undefined; run.again = undefined; run.lost = false; run.used = Date.now(); if (result.error) close(run); }
   c.asks = c.asks.filter((a) => a.ai !== ai);
   if (!result.error && !stage) c.meta.seen[ai] = c.turns.length;
   replace(c, live);
   save(c); changed(true); badge();
   return live;
+}
+
+// Something it left running has finished and it is telling you about it, unasked.
+function alone(c: Live, run: Run) {
+  if (c.busy || run.turn) return;
+  const turn: Turn = { id: uuid(), role: "ai", ai: run.ai, at: Date.now(), blocks: [], state: "working" };
+  c.busy = true; c.turns = [...c.turns, turn];
+  run.turn = turn.id; run.parts = [turn.id]; run.said = true; run.used = Date.now();
+  run.finish = (r) => { ended(c, run.ai, turn, run, r); over(c); };
+  changed(true);
 }
 
 function replace(c: Live, t: Turn) { c.turns = c.turns.map((x) => (x.id === t.id ? { ...t } : x)); }
@@ -249,7 +346,8 @@ function replace(c: Live, t: Turn) { c.turns = c.turns.map((x) => (x.id === t.id
 async function ready(c: Live, ai: ProviderId, access: Access): Promise<Run> {
   const key = runKey(c, ai);
   const model = c.meta.models?.[ai], depth = c.meta.depth;
-  const setup = JSON.stringify([access, model, depth, c.meta.folder]);
+  const chrome = ai === "claude" ? usesChrome(c.meta) : undefined;
+  const setup = JSON.stringify([access, model, depth, c.meta.folder, chrome]);
   const old = runs.get(key);
   if (old?.alive && old.setup === setup) return old;
   if (old) close(old);
@@ -259,8 +357,11 @@ async function ready(c: Live, ai: ProviderId, access: Access): Promise<Run> {
   runs.set(key, run);
   const effort = ai === "claude" && depth && depth !== "normal" ? (depth === "deep" ? "high" : "low") : undefined;
   try {
-    await invoke("engine_start", { id: key, options: { provider: ai, cwd: c.meta.folder, access, model: model || null, effort: effort ?? null, resume: session ?? null } });
+    await invoke("engine_start", { id: key, options: { provider: ai, cwd: c.meta.folder, access, model: model || null, effort: effort ?? null, resume: session ?? null, chrome: chrome ?? null } });
     await transmit(run, adapter.open());
+    // Someone who turned the browser off in a terminal and on here means here.
+    if (chrome && c.linkChrome && adapter.chrome) await transmit(run, adapter.chrome());
+    c.linkChrome = false;
   } catch (e) { run.alive = false; runs.delete(key); throw e; }
   return run;
 }
@@ -274,6 +375,7 @@ function transmit(run: Run, lines: string[]): Promise<void> {
 }
 
 function onLine(key: string, line: string) {
+  if (key.startsWith(PROBE)) { probes.get(key.slice(PROBE.length) as ProviderId)?.read(line); return; }
   const run = runs.get(key), c = run && chats.get(run.chat);
   if (!run || !c) return;
   const r = run.adapter.read(line);
@@ -284,9 +386,15 @@ function onLine(key: string, line: string) {
 function take(c: Live, run: Run, e: AiEvent) {
   const { ai } = run;
   if (e.t === "session") { if (c.meta.sessions[ai] !== e.id) { c.meta = { ...c.meta, sessions: { ...c.meta.sessions, [ai]: e.id } }; save(c); } return; }
-  if (e.t === "models") { models[ai] = e.models; try { localStorage.setItem("mosaic-models", JSON.stringify(models)); } catch { /* full */ } changed(); return; }
+  if (e.t === "models") { keepModels(ai, e); return; }
+  if (e.t === "alone") { alone(c, run); return; }
+  if (e.t === "behind") { run.behind = e.tasks.length; run.used = Date.now(); c.behind = e.tasks; changed(true); return; }
+  if (e.t === "chrome") { run.chromeBack?.(e.error); run.chromeBack = undefined; return; }
+  if (e.t === "heard") { heard(c, run, e.id); changed(true); return; }
   if (e.t === "lost") { c.meta = { ...c.meta, sessions: { ...c.meta.sessions, [ai]: undefined }, seen: { ...c.meta.seen, [ai]: 0 } }; run.hadSession = false; run.lost = true; if (run.again) run.adapter.retell?.(run.again()); return; }
-  const turn = run.turn ? c.turns.find((t) => t.id === run.turn) : undefined;
+  // A step that began before a message was added finishes where it stands, above it.
+  const about = e.t === "block" ? e.block.id : e.t === "text" || e.t === "thought" ? e.id : "";
+  const turn = (about && about !== "plan" && run.parts && run.parts.length > 1 ? c.turns.find((t) => run.parts!.includes(t.id) && t.blocks.some((b) => b.id === about)) : undefined) ?? (run.turn ? c.turns.find((t) => t.id === run.turn) : undefined);
   if (e.t === "done") { run.finish?.({ stopped: e.stopped, error: e.error }); return; }
   if (!turn) return;
   if (e.t === "ask") { c.asks = [...c.asks, { ai, ask: e.ask }]; changed(true); badge(true); return; }
@@ -305,15 +413,17 @@ function take(c: Live, run: Run, e: AiEvent) {
 }
 
 function onExit(key: string, code: number | null, error: string) {
+  if (key.startsWith(PROBE)) { probes.get(key.slice(PROBE.length) as ProviderId)?.end(); return; }
   const run = runs.get(key), c = run && chats.get(run.chat);
   if (!run || !c) return;
   run.alive = false; runs.delete(key); pipes.delete(key);
+  if (run.behind) { c.behind = undefined; changed(true); }
   if (!run.finish) return;
   // A session the tool no longer has: start clean and tell it the story so far.
   if (run.hadSession && run.again && /session|conversation|not found|no rollout/i.test(error) && !c.turns.find((t) => t.id === run.turn)?.blocks.length) {
     const { finish, again, turn, files } = run;
     c.meta = { ...c.meta, sessions: { ...c.meta.sessions, [run.ai]: undefined } };
-    void ready(c, run.ai, JSON.parse(run.setup)[0]).then((next) => { next.turn = turn; next.finish = finish; next.again = again; return transmit(next, next.adapter.say(again(), files ?? [])); }).catch((e) => finish({ error: String(e) }));
+    void ready(c, run.ai, JSON.parse(run.setup)[0]).then((next) => { next.turn = turn; next.parts = turn ? [turn] : []; next.finish = finish; next.again = again; return transmit(next, next.adapter.say(again(), files ?? [])).then(() => { next.said = true; give(c); }); }).catch((e) => finish({ error: String(e) }));
     return;
   }
   run.finish({ stopped: stopping.has(key) || undefined, error: stopping.has(key) ? undefined : error || `It closed unexpectedly (code ${code ?? "none"}).` });
@@ -330,9 +440,11 @@ export function answer(id: string, ask: Ask, a: Answer) {
 }
 
 const stopping = new Set<string>(), stopAsked = new Set<string>();
-export function stop(id: string) {
+// Hands back what was still waiting, so nothing you wrote is lost.
+export function stop(id: string): { text: string; files: string[] } {
   const c = chats.get(id);
-  if (!c) return;
+  if (!c) return { text: "", files: [] };
+  const back = { text: c.next.map((n) => n.text).filter(Boolean).join("\n\n"), files: c.next.flatMap((n) => n.files) };
   c.next = [];
   for (const t of c.turns) if (t.state === "working" && t.ai) {
     const run = runs.get(runKey(c, t.ai));
@@ -345,11 +457,41 @@ export function stop(id: string) {
   }
   c.asks = [];
   changed(true); badge();
+  return back;
 }
 
-function close(r: Run) { r.alive = false; runs.delete(r.key); pipes.delete(r.key); invoke("engine_stop", { id: r.key }).catch(() => {}); }
-// Quiet sessions are put away; the next message reopens them where they left off.
-function tidy() { const now = Date.now(); for (const r of [...runs.values()]) if (!r.turn && now - r.used > 10 * 60000) close(r); }
+function close(r: Run) { const c = chats.get(r.chat); if (c && r.behind) c.behind = undefined; r.alive = false; runs.delete(r.key); pipes.delete(r.key); invoke("engine_stop", { id: r.key }).catch(() => {}); }
+// Quiet sessions are put away; the next message reopens them where they left off. Not while
+// they have something running: that would end it, and nobody would hear how it went.
+function tidy() { const now = Date.now(); for (const r of [...runs.values()]) if (!r.turn && !r.behind && now - r.used > 10 * 60000) close(r); }
+
+// ── Your browser ─────────────────────────────────────────────────────────────
+// Claude reaches it through its own extension, and only when it was started that way.
+export interface Browser { installed: boolean; on: boolean } // `on`: Claude uses it in terminals too
+let browser: Browser = { installed: false, on: false };
+export async function lookForChrome() { const b = await invoke<Browser | null>("chrome_state").catch(() => null); if (b && (b.installed !== browser.installed || b.on !== browser.on)) { browser = b; changed(true); } }
+export function useChrome(): Browser { useVersion(); return browser; }
+export const usesChrome = (m: { chrome?: boolean; everyone?: ProviderId[] }) => !(m.everyone && m.everyone.length > 1) && browser.installed && (m.chrome ?? browser.on);
+export function setChrome(id: string, on: boolean) {
+  const c = chats.get(id);
+  if (!c) return;
+  c.linkChrome = on;
+  setMeta(id, { chrome: on });
+  // Let go of the browser now rather than at the next message, unless that would cut something off.
+  const run = runs.get(runKey(c, "claude"));
+  if (!on && run && !run.turn && !c.busy && !run.behind) close(run);
+}
+// Answers with what went wrong, if anything. "later": nothing is running yet, so the next message connects.
+export function reconnectChrome(id: string): Promise<string | undefined> {
+  const c = chats.get(id), run = c && runs.get(runKey(c, "claude"));
+  if (!c) return Promise.resolve(undefined);
+  if (!run?.alive || !run.adapter.chrome || !JSON.parse(run.setup)[4]) { c.linkChrome = true; return Promise.resolve("later"); }
+  return new Promise((done) => {
+    const t = setTimeout(() => { run.chromeBack = undefined; done("It didn't answer."); }, 15000);
+    run.chromeBack = (e) => { clearTimeout(t); done(e); };
+    transmit(run, run.adapter.chrome!()).catch((e) => run.chromeBack?.(String(e)));
+  });
+}
 
 // Try the last message again, or give it to someone else.
 export function retry(id: string, ai?: ProviderId) {
