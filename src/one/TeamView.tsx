@@ -5,24 +5,24 @@ import { provider } from "../ai/providers.ts";
 import type { ProviderId } from "../ai/types.ts";
 import { AiMark, ago, G, note, Pop, Roll, Sheet, span, Switch, useTick } from "./bits";
 import { Markdown } from "./markdown";
+import { MARKS, markFor } from "./marks";
 import { Comment, Company, GROUPS, LiveRun, Task, team, Worker } from "./team";
 import { Hands } from "./Hands";
 
 const ADAPTER: Record<string, ProviderId> = { claude_local: "claude", codex_local: "gpt", gemini_local: "gemini", opencode_local: "open", grok_local: "grok" };
-const who = (w?: Worker) => (w && ADAPTER[w.adapterType]) || null;
-// each AI's brand colour; OpenAI and xAI are black and white, so theirs is graphite
-const HUE: Record<ProviderId, string> = { claude: "#D97757", gpt: "#3a3f47", gemini: "#3186FF", grok: "#2a2d33", open: "#4D6BFE" };
-const seed = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 13), 1274126177)) >>> 0) / 4294967296; };
-// A teammate's portrait: a little wall of glazed tiles in their AI's colour, laid out from their name.
-function Portrait({ w, working }: { w: Worker; working?: boolean }) {
-  const ai = who(w), r = seed(w.id + w.name), hue = ai ? HUE[ai] : "#5b6472";
-  const tiles = Array.from({ length: 16 }, () => { const x = r(); return x < 0.18 ? 0.25 : x < 0.55 ? 0.55 : x < 0.85 ? 0.8 : 1; });
-  return <span className="portrait" style={{ "--hue": hue } as React.CSSProperties} data-working={working || undefined}>{tiles.map((a, i) => <i key={i} style={{ opacity: a }} />)}<span className="portrait-face">{ai ? <AiMark ai={ai} size={40} working={working} /> : <b>{w.name.slice(0, 1)}</b>}</span></span>;
-}
+// Some teammates run through Paperclip's own runner: then the model's name says which AI it is.
+const MODEL: [ProviderId, RegExp][] = [["claude", /claude/], ["gpt", /gpt|codex/], ["gemini", /gemini/], ["grok", /grok/], ["open", /deepseek/]];
+const who = (w?: Worker): ProviderId | null => (w && (ADAPTER[w.adapterType] ?? MODEL.find(([, re]) => re.test(w.adapterConfig?.model?.toLowerCase() ?? ""))?.[0])) || null;
+const runsOn = (w: Worker) => { const ai = who(w); return ai ? provider(ai).name : w.adapterType === "cursor" ? "Cursor" : ""; };
 
+// A teammate: a picture of their job in their own colour, with the real logo of the AI they run on in the corner.
 function Face({ w, size = 32, working }: { w?: Worker; size?: number; working?: boolean }) {
-  const ai = who(w);
-  return ai ? <AiMark ai={ai} size={size} working={working} /> : <span className="face" style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}>{w ? w.name.slice(0, 1) : <G n="team" s={18} />}</span>;
+  if (!w) return <span className="face" style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}><G n="team" s={18} /></span>;
+  const ai = who(w), [colour, art] = MARKS[markFor(w)], small = Math.max(16, Math.round(size * 0.38));
+  return <span className="mate" style={{ "--s": `${size / 16}rem` } as React.CSSProperties} data-working={working || undefined}>
+    <svg viewBox="0 0 48 48" aria-hidden="true" style={{ background: colour }} dangerouslySetInnerHTML={{ __html: art }} />
+    {size >= 30 && (ai ? <AiMark ai={ai} size={small} /> : w.adapterType === "cursor" && <span className="ai-mark" data-lit style={{ "--s": `${small / 16}rem`, "--tile": "#ffffff" } as React.CSSProperties}><img src="/agent-logos/cursor-black.svg" alt="" draggable={false} /></span>)}
+  </span>;
 }
 
 export default function TeamView() {
@@ -82,7 +82,7 @@ export default function TeamView() {
     </header>
     <div className="page-scroll">
       {live.length > 0 && <section className="block live"><h2>Working now <Roll n={live.length} /></h2><div className="live-row">{live.map((r) => <LiveCard key={r.id} r={r} w={byId.get(r.agentId)} t={tasks?.find((t) => t.id === r.issueId)} onOpen={() => r.issueId && setOpen(r.issueId)} />)}</div></section>}
-      {side === "people" ? <div className="staff">{workers.map((w) => { const on = busy.has(w.id), boss = byId.get(w.reportsTo ?? ""); return <article key={w.id} className="staff-card" data-state={on ? "busy" : w.status}><Portrait w={w} working={on} /><div className="staff-text"><h3>{w.name}</h3><p className="staff-job">{w.title || ROLE[w.role] || w.role}</p>{w.capabilities && <p className="staff-can">{w.capabilities}</p>}<p className="staff-now"><i className="led" data-s={on ? "busy" : w.status === "error" ? "needs" : "quiet"} />{on ? "Working now" : w.status === "error" ? `Hit a problem${w.errorReason ? `: ${w.errorReason}` : ""}` : w.status === "paused" ? "Paused" : "Ready"}{who(w) ? `, runs on ${provider(who(w)!).name}` : ""}{boss ? `. Reports to ${boss.name}` : ""}</p></div><button className="btn btn-quiet" onClick={() => setGiving(w.id)}>Give a task</button></article>; })}<button className="hire-slot" onClick={() => setHiring(true)}><span className="hire-plus"><G n="plus" s={26} /></span><b>Add a teammate</b><small>Pick what they do and which AI runs them</small></button></div>
+      {side === "people" ? <div className="staff">{workers.map((w) => { const on = busy.has(w.id), boss = byId.get(w.reportsTo ?? ""); return <article key={w.id} className="staff-card" data-state={on ? "busy" : w.status}><Face w={w} size={84} working={on} /><div className="staff-text"><h3>{w.name}</h3><p className="staff-job">{w.title || ROLE[w.role] || w.role}</p>{w.capabilities && <p className="staff-can">{w.capabilities}</p>}<p className="staff-now"><i className="led" data-s={on ? "busy" : w.status === "error" ? "needs" : "quiet"} />{on ? "Working now" : w.status === "error" ? `Hit a problem${w.errorReason ? `: ${w.errorReason}` : ""}` : w.status === "paused" ? "Paused" : "Ready"}{runsOn(w) ? `, runs on ${runsOn(w)}` : ""}{boss ? `. Reports to ${boss.name}` : ""}</p></div><button className="btn btn-quiet" onClick={() => setGiving(w.id)}>Give a task</button></article>; })}<button className="hire-slot" onClick={() => setHiring(true)}><span className="hire-plus"><G n="plus" s={26} /></span><b>Add a teammate</b><small>Pick what they do and which AI runs them</small></button></div>
         : tasks === null ? <div className="chat-wait"><span className="tiles"><i /><i /><i /><i /></span></div>
         : !tasks.length ? <div className="nothing"><h2>No tasks yet</h2><p>Describe something and pick who should do it. They'll work on it here while you get on with your day.</p><button className="btn btn-main" onClick={() => setGiving(true)}>Give them a task</button></div>
         : <><div className="task-cols">{sorted.filter((g) => g.id !== "done" && g.list.length).map(column)}</div>{sorted.filter((g) => g.id === "done" && g.list.length).map(column)}</>}

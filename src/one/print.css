@@ -116,10 +116,6 @@ html, body, #root { background: var(--paper, #0b0e13); }
 /* the mark: four blocks, one of them printed in vermilion */
 .mosaic-mark .lit { fill: var(--shu) !important; }
 
-/* a teammate's portrait is a small print: flat registered blocks, no glaze */
-.portrait { border-radius: 0.4rem !important; }
-.portrait > i { border-radius: 0.12rem !important; background-image: none !important; box-shadow: none !important; }
-.portrait-face > *, .portrait-face b { border-radius: 0.35rem !important; }
 
 /* the loading sign: small blocks turning over, printed in the one blue */
 .tiles i { background: var(--main) !important; border-radius: 0.1rem !important; }

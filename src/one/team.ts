@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 
 export interface Company { id: string; name: string; issuePrefix: string }
-export interface Worker { id: string; name: string; title: string | null; role: string; status: string; adapterType: string; capabilities: string | null; pausedAt?: string | null; errorReason?: string | null; reportsTo?: string | null }
+export interface Worker { id: string; name: string; title: string | null; role: string; status: string; adapterType: string; capabilities: string | null; pausedAt?: string | null; errorReason?: string | null; reportsTo?: string | null; adapterConfig?: { model?: string } | null }
 export interface Task { id: string; identifier: string; title: string; description: string | null; status: string; priority: string; assigneeAgentId: string | null; assigneeUserId: string | null; createdAt: string; updatedAt: string; lastActivityAt?: string; companyId: string; parentId: string | null }
 export interface Comment { id: string; body: string; createdAt: string; authorAgentId: string | null; authorType?: string }
 export interface LiveRun { id: string; agentId: string; agentName: string; issueId: string | null; status: string; startedAt: string | null; currentStatusMessage?: string | null }
