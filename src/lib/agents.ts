@@ -1,4 +1,5 @@
-import { AgentStatus } from "../types";
+import type { AgentStatus } from "../types";
+import type { Light } from "../ai/light.ts";
 
 // Shape returned by the Rust `pty_statuses` command for each live terminal.
 export interface SessionStatus {
@@ -174,7 +175,8 @@ export function classifyStatus(s: SessionStatus, screen: AgentScreenState = "unk
     ? { state: s.hook_state, at: s.hook_at }
     : null;
   const notify = signals.notify ?? null;
-  const reported = hook && notify ? (hook.at >= notify.at ? hook : notify) : hook ?? notify;
+  // Claude reports for itself. Its "waiting for your input" notice a minute after finishing is not a question.
+  const reported = hook && (agent === "claude" || !notify) ? hook : hook && notify ? (hook.at >= notify.at ? hook : notify) : hook ?? notify;
   const answered = reported && (signals.inputAt ?? 0) > reported.at;
 
   if (screen === "attention") return "attention";
@@ -191,10 +193,13 @@ export function classifyStatus(s: SessionStatus, screen: AgentScreenState = "unk
 export interface TabMeta {
   status: AgentStatus;
   agent: string | null;
+  readyAt?: number; // when the agent itself last said it was finished
+  light?: Light;    // what to show for it, see ai/light.ts
 }
 
 export function sessionToMeta(s: SessionStatus, screen: AgentScreenState = "unknown", signals: TabSignals = {}): TabMeta {
-  return { status: classifyStatus(s, screen, signals), agent: detectAgent(s.chain) };
+  const readyAt = Math.max(s.hook_state === "ready" ? s.hook_at ?? 0 : 0, signals.notify?.state === "ready" ? signals.notify.at : 0) || undefined;
+  return { status: classifyStatus(s, screen, signals), agent: detectAgent(s.chain), readyAt };
 }
 
 // Classify the text of a desktop notification an agent sent via OSC 9/777.

@@ -1,11 +1,12 @@
 // The first thing you see: say what you want, see what needs you, carry on.
 import { useEffect, useMemo, useState } from "react";
 import { adoptPast, useChats } from "../ai/chats.ts";
+import { lightWords, projectLights, type Lights } from "../ai/light.ts";
 import { BRAND, PROVIDERS, provider } from "../ai/providers.ts";
 import type { ProviderId } from "../ai/types.ts";
 import type { Workspace } from "../types";
 import { agentBadge, TabMeta } from "../lib/agents";
-import { AiMark, ago, folderName, G, note, Roll, Switch, turn } from "./bits";
+import { AiMark, ago, folderName, G, LightRow, note, Roll, Switch, turn } from "./bits";
 import { hueOf } from "./colours";
 import { ChatRow } from "./ChatView";
 import Composer, { AccessPicker, AiPicker, ChromePicker, FolderPicker, GroupPicker } from "./Composer";
@@ -36,14 +37,14 @@ export default function Home({ workspaces, tabMeta, onOpenProject }: { workspace
   const folder = inside ? elsewhere ?? projectFolder(inside) : h.folder ?? usualFolder(old);
 
   // Terminals that want something, from every project.
-  const terms = useMemo(() => workspaces.flatMap((w) => w.panels.flatMap((p) => p.tabs.map((t) => ({ w, t, m: tabMeta[t.id] })))).filter((x) => x.m?.agent && (x.m.status === "attention" || x.m.status === "running")), [workspaces, tabMeta]);
+  const terms = useMemo(() => workspaces.flatMap((w) => w.panels.flatMap((p) => p.tabs.map((t) => ({ w, t, m: tabMeta[t.id] })))).filter((x) => x.m?.status === "attention" || x.m?.status === "running" || x.m?.light === "done"), [workspaces, tabMeta]);
   const asking = chats.filter((c) => c.asks.length), busy = chats.filter((c) => c.busy && !c.asks.length), fresh = chats.filter((c) => c.meta.unread && !c.busy && !c.asks.length);
-  const waiting = terms.filter((x) => x.m.status === "attention"), running = terms.filter((x) => x.m.status === "running");
+  const waiting = terms.filter((x) => x.m.status === "attention"), running = terms.filter((x) => x.m.status === "running"), finished = terms.filter((x) => x.m.light === "done");
   const rest = chats.filter((c) => !c.busy && !c.asks.length && !c.meta.unread).sort((a, b) => +!!b.meta.pinned - +!!a.meta.pinned || b.meta.at - a.meta.at);
   const mine = new Set(chats.flatMap((c) => Object.values(c.meta.sessions)));
   const before = old.filter((p) => !mine.has(p.id));
   const open = (id: string) => goTo({ at: "chat", chat: id });
-  const termRow = (x: (typeof terms)[number]) => <button key={x.t.id} className="chat-row" data-busy={x.m.status === "running" || undefined} data-needs={x.m.status === "attention" || undefined} onClick={() => onOpenProject(x.w.id, true)}><span className="marks"><span className="term-mark">{agentBadge(x.m.agent)?.logo ? <img src={agentBadge(x.m.agent)!.logo} alt="" /> : <G n="term" />}</span></span><span className="row-text"><b>{agentBadge(x.m.agent)?.name ?? "Terminal"} in {x.w.name}</b><small>{x.m.status === "attention" ? "Needs your answer, in a terminal" : "Working in a terminal"}</small></span><span className="chat-row-when"><G n="right" s={18} /></span></button>;
+  const termRow = (x: (typeof terms)[number]) => <button key={x.t.id} className="chat-row" data-busy={x.m.status === "running" || undefined} data-needs={x.m.light === "needs" || undefined} data-unread={x.m.light === "done" || undefined} onClick={() => onOpenProject(x.w.id, true)}><span className="marks"><span className="term-mark">{agentBadge(x.m.agent)?.logo ? <img src={agentBadge(x.m.agent)!.logo} alt="" /> : <G n="term" />}</span></span><span className="row-text"><b>{agentBadge(x.m.agent)?.name ?? "Terminal"} in {x.w.name}</b><small>{x.m.status === "attention" ? "Needs your answer, in a terminal" : x.m.light === "done" ? "Finished in a terminal" : "Working in a terminal"}</small></span><span className="chat-row-when"><G n="right" s={18} /></span></button>;
 
   function go({ text, files }: { text: string; files: string[] }) {
     if (mode === "picture" || mode === "video") { draft.set((d) => ({ n: d.n + 1, text, files, mode })); goTo({ at: "studio" }); return; }
@@ -52,7 +53,7 @@ export default function Home({ workspaces, tabMeta, onOpenProject }: { workspace
   }
 
   const choose = (id: ProviderId) => { if (!on.includes(id)) { goTo({ at: "settings" }); return; } habits.set((x) => ({ ...x, ai: id })); if (mode !== "everyone") setMode("ask"); document.querySelector<HTMLTextAreaElement>(".hero textarea")?.focus(); };
-  const needRows = [...asking.map((c) => <ChatRow key={c.meta.id} c={c} where={projectOf(workspaces, c.meta.project)?.name} onOpen={() => open(c.meta.id)} />), ...waiting.map(termRow), ...fresh.map((c) => <ChatRow key={c.meta.id} c={c} where={projectOf(workspaces, c.meta.project)?.name} onOpen={() => open(c.meta.id)} />), ...needs.map((n) => <button key={n.id} className="chat-row" data-needs onClick={() => { sessionStorage.setItem("team-open", JSON.stringify({ company: n.company, id: n.id })); goTo({ at: "team" }); }}><span className="marks"><span className="term-mark"><G n="team" /></span></span><span className="row-text"><b>{n.title}</b><small>{n.why}, {n.companyName}</small></span><G n="right" s={18} /></button>)];
+  const needRows = [...asking.map((c) => <ChatRow key={c.meta.id} c={c} where={projectOf(workspaces, c.meta.project)?.name} onOpen={() => open(c.meta.id)} />), ...waiting.map(termRow), ...finished.map(termRow), ...fresh.map((c) => <ChatRow key={c.meta.id} c={c} where={projectOf(workspaces, c.meta.project)?.name} onOpen={() => open(c.meta.id)} />), ...needs.map((n) => <button key={n.id} className="chat-row" data-needs onClick={() => { sessionStorage.setItem("team-open", JSON.stringify({ company: n.company, id: n.id })); goTo({ at: "team" }); }}><span className="marks"><span className="term-mark"><G n="team" /></span></span><span className="row-text"><b>{n.title}</b><small>{n.why}, {n.companyName}</small></span><G n="right" s={18} /></button>)];
   // Chats here and chats left behind in a terminal, newest first: one list to carry on from.
   const later = [...rest.map((c) => ({ at: c.meta.pinned ? Infinity : c.meta.at, row: <ChatRow key={c.meta.id} c={c} where={projectOf(workspaces, c.meta.project)?.name} onOpen={() => open(c.meta.id)} /> })), ...before.slice(0, 20).map((p) => ({ at: p.at, row: <button key={p.id} className="chat-row" onClick={() => adoptPast(p, h.access).then(open, (e) => note(String(e)))}><AiMark ai={p.provider} size={34} /><span className="row-text"><b>{p.title}</b><small>{provider(p.provider).name} in {folderName(p.cwd)}</small></span><time>{ago(p.at)}</time></button> }))].sort((a, b) => b.at - a.at).slice(0, 24).map((x) => x.row);
   const recent = [...busy.map((c) => <ChatRow key={c.meta.id} c={c} where={projectOf(workspaces, c.meta.project)?.name} onOpen={() => open(c.meta.id)} />), ...running.map(termRow), ...later];
@@ -84,7 +85,7 @@ export default function Home({ workspaces, tabMeta, onOpenProject }: { workspace
         {needRows.length > 0 && <section className="tile tile-needs"><header><h2>Needs you</h2><span className="tile-count"><Roll n={needRows.length} /></span></header><div className="tile-rows">{needRows}</div></section>}
         {recent.length > 0 && <section className="tile tile-chats"><header><h2>{busy.length + running.length ? "Working now" : "Carry on"}</h2></header><div className="tile-rows">{recent}</div></section>}
         </div>
-        <section className="tile tile-projects"><header><h2>Projects</h2></header><div className="proj-grid">{workspaces.map((w, i) => <ProjectTile key={w.id} w={w} i={i} metas={w.panels.flatMap((p) => p.tabs.map((t) => tabMeta[t.id]))} onOpen={() => onOpenProject(w.id)} />)}</div></section>
+        <section className="tile tile-projects"><header><h2>Projects</h2></header><div className="proj-grid">{workspaces.map((w, i) => <ProjectTile key={w.id} w={w} i={i} n={projectLights(w, tabMeta, chats)} onOpen={() => onOpenProject(w.id)} />)}</div></section>
       </div>
     </div>
   </div>;
@@ -117,8 +118,7 @@ function Who({ id, on, chosen, onPick }: { id: ProviderId; on: boolean; chosen: 
   </button>;
 }
 
-export function ProjectTile({ w, i, metas, onOpen }: { w: Workspace; i: number; metas: (TabMeta | undefined)[]; onOpen: () => void }) {
+export function ProjectTile({ w, i, n, onOpen }: { w: Workspace; i: number; n: Lights; onOpen: () => void }) {
   projects.use(); useLooks();
-  const n = (s: string) => metas.filter((m) => m?.status === s).length, need = n("attention"), busy = n("running");
-  return <button className="proj" data-glass={hueOf(i)} style={projectArt(w.id, i)} data-needs={need > 0 || undefined} onClick={onOpen}><b><ProjectIcon id={w.id} i={i} />{turn(w.name)}</b>{need + busy > 0 && <small>{need ? `${need} ${need === 1 ? "needs" : "need"} you` : `${busy} working`}</small>}</button>;
+  return <button className="proj" data-glass={hueOf(i)} style={projectArt(w.id, i)} data-needs={n.needs + n.failed > 0 || undefined} onClick={onOpen}><b><ProjectIcon id={w.id} i={i} />{turn(w.name)}</b>{lightWords(n).length > 0 && <small><LightRow n={n} />{lightWords(n)[0]}</small>}</button>;
 }

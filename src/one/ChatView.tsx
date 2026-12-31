@@ -3,6 +3,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { joins } from "../ai/protocol.ts";
 import { answer, Live, openChat, removeChat, canJoin, retry, send, sendNow, setMeta, stop, unqueue, useChat, view, reconnectChrome, setChrome } from "../ai/chats.ts";
+import { chatLight } from "../ai/light.ts";
 import { plainError, PROVIDERS, provider } from "../ai/providers.ts";
 import { said } from "../ai/story.ts";
 import type { Answer, Ask, Block, ProviderId, StepBlock, Turn } from "../ai/types.ts";
@@ -302,10 +303,10 @@ export default function ChatView({ id, workspaces, onOpenProject }: { id: string
 
 // A chat as it appears in lists.
 export function ChatRow({ c, onOpen, where }: { c: Live; onOpen: () => void; where?: string }) {
-  const m = c.meta, ais = m.everyone?.length ? m.everyone : [m.ai];
-  return <button className="chat-row" data-busy={c.busy || undefined} data-needs={c.asks.length > 0 || undefined} data-unread={m.unread || undefined} onClick={onOpen}>
-    <span className="marks">{ais.slice(0, 3).map((a) => <AiMark key={a} ai={a} size={34} working={c.busy} />)}</span>
-    <span className="row-text"><b>{m.title}</b><small>{where && <span className="row-where">{where}</span>}{c.asks.length ? "Needs your answer" : c.busy ? "Working now" : m.preview || "No answer yet"}</small></span>
+  const m = c.meta, ais = m.everyone?.length ? m.everyone : [m.ai], light = chatLight(c);
+  return <button className="chat-row" data-busy={(c.busy && !c.asks.length) || undefined} data-needs={light === "needs" || light === "failed" || undefined} data-unread={light === "done" || undefined} onClick={onOpen}>
+    <span className="marks">{ais.slice(0, 3).map((a) => <AiMark key={a} ai={a} size={34} working={c.busy && !c.asks.length} />)}</span>
+    <span className="row-text"><b>{m.title}</b><small>{where && <span className="row-where">{where}</span>}{c.asks.length ? "Needs your answer" : c.busy ? "Working now" : light === "failed" ? "Hit a problem" : m.preview || "No answer yet"}</small></span>
     <span className="chat-row-when"><time>{m.pinned && <G n="pin" s={14} />}{ago(m.at)}</time>{!where && <small>{folderName(m.folder)}</small>}</span>
   </button>;
 }

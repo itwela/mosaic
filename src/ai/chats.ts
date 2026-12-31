@@ -8,12 +8,13 @@ import { v4 as uuid } from "uuid";
 import { isPermission, makeAdapter } from "./protocol.ts";
 import { modelProbe, type ModelList } from "./models.ts";
 import { full } from "./home.ts";
+import { chatLight } from "./light.ts";
 import { comparePrompt, finalPrompt, missed, said, titleFrom, withStory } from "./story.ts";
 import type { Access, Adapter, AiEvent, Answer, Ask, Block, Chat, ChatMeta, ProviderId, Turn } from "./types.ts";
 
 // `now`: it should go into the answer being written. `given`: the AI has it and will read it at its next step.
 interface Waiting { text: string; files: string[]; id: string; now?: boolean; given?: boolean }
-interface Live extends Chat { loaded: boolean; asks: { ai: ProviderId; ask: Ask }[]; next: Waiting[]; busy: boolean; behind?: string[]; linkChrome?: boolean }
+interface Live extends Chat { loaded: boolean; asks: { ai: ProviderId; ask: Ask }[]; next: Waiting[]; busy: boolean; unseen?: boolean; behind?: string[]; linkChrome?: boolean }
 interface Run {
   key: string; chat: string; ai: ProviderId; adapter: Adapter; setup: string;
   turn: string | null; alive: boolean; used: number; hadSession: boolean;
@@ -130,10 +131,13 @@ export async function openChat(id: string) {
   changed(true);
 }
 
+// Whether you have this chat in front of you right now.
+const watching = (c: Live) => viewing === c.meta.id && !document.hidden && document.hasFocus();
 export function view(id: string | null) {
   viewing = id;
   const c = id ? chats.get(id) : null;
-  if (c?.meta.unread) { c.meta.unread = false; save(c); changed(); }
+  if (c?.meta.unread) { c.meta = { ...c.meta, unread: false }; save(c); changed(); }
+  if (c?.unseen) { c.unseen = false; changed(); }
   badge();
 }
 
@@ -266,7 +270,7 @@ async function round(c: Live, text: string, files: string[]) {
 // Nobody is working in this chat any more: say so, and start on what was waiting.
 function over(c: Live) {
   c.busy = false;
-  if (viewing !== c.meta.id || document.hidden || !document.hasFocus()) c.meta = { ...c.meta, unread: true };
+  c.meta = { ...c.meta, failed: c.turns[c.turns.length - 1]?.state === "failed", unread: c.meta.unread || !watching(c) };
   touch(c);
   badge();
   if (chats.get(c.meta.id) !== c) return;
@@ -397,7 +401,7 @@ function take(c: Live, run: Run, e: AiEvent) {
   const turn = (about && about !== "plan" && run.parts && run.parts.length > 1 ? c.turns.find((t) => run.parts!.includes(t.id) && t.blocks.some((b) => b.id === about)) : undefined) ?? (run.turn ? c.turns.find((t) => t.id === run.turn) : undefined);
   if (e.t === "done") { run.finish?.({ stopped: e.stopped, error: e.error }); return; }
   if (!turn) return;
-  if (e.t === "ask") { c.asks = [...c.asks, { ai, ask: e.ask }]; changed(true); badge(true); return; }
+  if (e.t === "ask") { c.asks = [...c.asks, { ai, ask: e.ask }]; c.unseen = !watching(c); changed(true); badge(true); return; }
   if (e.t === "unask") { c.asks = c.asks.filter((a) => a.ask.id !== e.id); changed(true); badge(); return; }
   const blocks = turn.blocks.slice();
   if (e.t === "text" || e.t === "thought") {
@@ -512,7 +516,7 @@ export function retry(id: string, ai?: ProviderId) {
 let lastBadge = -1;
 function badge(bounce = false) {
   let n = 0;
-  for (const c of chats.values()) if (c.asks.length || c.meta.unread) n++;
+  for (const c of chats.values()) { const l = chatLight(c); if (l && l !== "busy") n++; }
   if (!isTauri()) return;
   const w = getCurrentWindow();
   if (n !== lastBadge) { lastBadge = n; w.setBadgeCount(n || undefined).catch(() => {}); }

@@ -62,6 +62,7 @@ export interface ChatMeta {
   at: number;
   preview?: string;
   unread?: boolean;
+  failed?: boolean;         // the last answer ended in a problem
   pinned?: boolean;
   named?: boolean;
 }

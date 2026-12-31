@@ -1,4 +1,5 @@
 // Small shared pieces of the window: icons, AI marks, popovers, switches.
+import { lightWords, type Lights } from "../ai/light.ts";
 import { CSSProperties, ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BRAND, provider } from "../ai/providers.ts";
@@ -188,6 +189,11 @@ export function ago(at: number | string): string {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 }
 export const span = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; };
+// One light per state, reddest first. Hover says how many of each.
+export function LightRow({ n }: { n: Lights }) {
+  const words = lightWords(n).join(", ");
+  return words ? <span className="lights-row" role="img" aria-label={words} title={words}>{n.needs + n.failed > 0 && <i className="led" data-s="needs" />}{n.done > 0 && <i className="led" data-s="done" />}{n.busy > 0 && <i className="led" data-s="busy" />}</span> : null;
+}
 export function useTick(on: boolean, every = 1000) { const [, set] = useState(0); useEffect(() => { if (!on) return; const t = setInterval(() => set((n) => n + 1), every); return () => clearInterval(t); }, [on, every]); }
 
 export const folderName = (path: string) => { const p = path.replace(/\/+$/, ""); return /^\/Users\/[^/]+$/.test(p) || p === "~" ? "Home folder" : p.split("/").pop() || path; };

@@ -259,7 +259,8 @@ function TabItem({
   const badge = meta ? agentBadge(meta.agent) : null;
 
   return (
-    <div className={`tab-item tab-status-${status} ${active ? "tab-active" : ""}`} style={{ "--tab-status": STATUS_COLORS[status] } as CSSProperties} title={`${tab.title} · ${STATUS_LABELS[status]} · double-click to rename`} onClick={onSelect} onDoubleClick={(e) => { e.stopPropagation(); setDraft(tab.title); setEditing(true); }}>
+    <div data-light={meta?.light} className={`tab-item tab-status-${status} ${active ? "tab-active" : ""}`} style={{ "--tab-status": STATUS_COLORS[status] } as CSSProperties} title={`${tab.title} · ${STATUS_LABELS[status]} · double-click to rename`} onClick={onSelect} onDoubleClick={(e) => { e.stopPropagation(); setDraft(tab.title); setEditing(true); }}>
+      {(meta?.light === "needs" || meta?.light === "done") && <i className="led" data-s={meta.light} />}
       {!badge && <span className="tab-shell-glyph">$</span>}
       {badge && (badge.logo ?
         <img className="tab-agent-logo" src={badge.logo} alt={badge.name} title={badge.name} /> :

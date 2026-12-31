@@ -14,7 +14,7 @@ const LEVELS = [
   { name: "Ask me first", icon: "shield", first: true, what: "It looks around, and checks with you before it changes or runs anything." },
   { name: "Just do it", icon: "bolt", what: "It gets on with the work without stopping to ask, whichever AI you use. It still asks you real questions, like which of two ideas you prefer. Use it with folders you trust." },
 ];
-const LIGHTS = [["busy", "Amber", "Something is being worked on."], ["needs", "Red", "It's waiting for you."], ["done", "Green", "It finished."]] as const;
+const LIGHTS = [["busy", "Amber", "Something is being worked on."], ["needs", "Red", "It has a question for you, or it hit a problem. Goes out once you open it."], ["done", "Green", "It finished while you were away. Goes out once you open it."]] as const;
 
 export default function HelpView() {
   return <div className="page help"><header className="bar" data-tauri-drag-region><h1 className="bar-title">Help</h1></header><div className="page-scroll">

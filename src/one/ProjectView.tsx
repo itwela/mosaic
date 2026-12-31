@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useChats } from "../ai/chats.ts";
+import { lightWords, projectLights } from "../ai/light.ts";
 import { EXT_COLORS, faviconUrl } from "../components/LauncherPanel";
 import { terminalTail } from "../components/Terminal";
 import { agentBadge, TabMeta } from "../lib/agents";
@@ -31,7 +32,7 @@ function Screen({ id, title, m, onOpen }: { id: string; title: string; m?: TabMe
   const [lines, setLines] = useState<string[] | null>(() => terminalTail(id, 7));
   useEffect(() => { const t = setInterval(() => setLines(terminalTail(id, 7)), 1500); return () => clearInterval(t); }, [id]);
   const a = m?.agent ? agentBadge(m.agent) : null;
-  const state = m?.status === "attention" ? "needs" : m?.status === "running" ? "busy" : m?.status === "ready" ? "done" : "quiet";
+  const state = m?.status === "attention" ? "needs" : m?.status === "running" ? "busy" : m?.light === "done" ? "done" : "quiet";
   const say = { needs: "Needs your answer", busy: "Working", done: "Finished", quiet: "Quiet" }[state];
   return <button className="screen" data-state={state} onClick={onOpen} aria-label={`${title}, ${say}. Open the terminals`}>
     <span className="screen-glass"><pre>{lines === null ? "Opens when you go to Terminals" : lines.length ? lines.join("\n") : " "}</pre></span>
@@ -55,15 +56,14 @@ export default function ProjectView({ w, i, side, tabMeta, onPanes }: { w: Works
   const chats = useChats().filter((c) => c.meta.project === w.id), folder = projectFolder(w);
   const shells = w.panels.filter((p) => (p.type ?? "terminal") === "terminal").flatMap((p) => p.tabs.map((t) => ({ t, m: tabMeta[t.id] })));
   const boards = w.panels.filter((p) => p.type === "launcher" && p.launchItems?.length);
-  const need = shells.filter((x) => x.m?.status === "attention").length + chats.filter((c) => c.asks.length).length;
-  const busy = shells.filter((x) => x.m?.status === "running").length + chats.filter((c) => c.busy && !c.asks.length).length;
-  const facts = [need ? `${need} ${need === 1 ? "needs" : "need"} you` : "", busy ? `${busy} working` : "", `${shells.length} ${shells.length === 1 ? "terminal" : "terminals"}`, chats.length ? `${chats.length} ${chats.length === 1 ? "chat" : "chats"}` : "", folderName(folder)].filter(Boolean);
+  const n = projectLights(w, tabMeta, chats), red = n.needs + n.failed > 0;
+  const facts = [...lightWords(n), `${shells.length} ${shells.length === 1 ? "terminal" : "terminals"}`, chats.length ? `${chats.length} ${chats.length === 1 ? "chat" : "chats"}` : "", folderName(folder)].filter(Boolean);
   return <div className="page project">
     <header className="bar cover-bar" data-tauri-drag-region>{side}<IconPicker id={w.id} i={i} button={(on, t, icon) => <button className="cover-pic cover-icon-btn" aria-expanded={on} onClick={t} title={icon ? "Change the icon" : "Add an icon"} aria-label={icon ? "Change icon" : "Add icon"}><ProjectFace id={w.id} i={i} /><span>{icon ? "Change icon" : "Add icon"}</span></button>} /></header>
     <div className="page-scroll">
       <section className="cover" data-tauri-drag-region>
         <div className="cover-title"><ProjectIcon id={w.id} i={i} /><h1>{turn(w.name)}</h1></div>
-        <p className="cover-facts">{facts.map((f, n) => <span key={f} data-needs={(n === 0 && need > 0) || undefined}>{f}</span>)}</p>
+        <p className="cover-facts">{facts.map((f, k) => <span key={f} data-needs={(k === 0 && red) || undefined}>{f}</span>)}</p>
         <div className="cover-write"><Composer keep={`project-${w.id}`} autoFocus placeholder={`What's next for ${w.name}?`} onSend={({ text, files }) => void begin({ text, files, folder, project: w.id })}>
           <FolderPicker folder={folder} choices={[...new Set([...w.panels.flatMap((p) => p.tabs.map((t) => t.cwd ?? "")), ...old.map((p) => p.cwd)].filter(Boolean))]} onChange={(f) => setProject(w.id, { folder: f })} />
           <AccessPicker access={h.access} onChange={(access) => habits.set((x) => ({ ...x, access }))} />

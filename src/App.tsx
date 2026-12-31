@@ -21,6 +21,7 @@ import { applyTextSize, findAis, followName, giveIcon, goTo, isReady, projects, 
 import { homeDir } from "@tauri-apps/api/path";
 import { setHome } from "./ai/home.ts";
 import { loadModels, startChats } from "./ai/chats.ts";
+import { follow, Watch } from "./ai/light.ts";
 import { resumeJobs } from "./ai/studio.ts";
 import WorkspaceGrid from "./components/WorkspaceGrid";
 import AboutView from "./components/AboutView";
@@ -32,8 +33,7 @@ import { listen as listenVoice } from "@tauri-apps/api/event";
 import UndoToast from "./components/UndoToast";
 import PrintGround from "./one/PrintGround";
 import { useWallView } from "./one/wallview";
-import { Mark } from "./one/bits";
-import Icon from "./components/Icon";
+import TuckedPill from "./one/TuckedPill";
 import { usePrint, useTheme } from "./lib/theme";
 import { Workspace } from "./types";
 import { sessionToMeta, SessionStatus, TabMeta, AgentScreenState, TabSignals } from "./lib/agents";
@@ -205,6 +205,12 @@ export default function App() {
     };
   }, []);
 
+  // The terminals in front of you. Looking at one puts out its red or green light.
+  const facing = useRef(new Set<string>()), relight = useRef(() => {});
+  facing.current = new Set(view === "workspace" && !tucked ? activeWs?.panels.map((p) => p.activeTabId) : []);
+  const looking = [...facing.current].join();
+  useEffect(() => { relight.current(); }, [looking]);
+
   // Poll the Rust side for what each live terminal is running, so tabs and
   // workspaces can show a live agent status dot.
   useEffect(() => {
@@ -213,11 +219,21 @@ export default function App() {
     let sessions: SessionStatus[] = [];
     const screens: Record<string, AgentScreenState> = {};
     const signals: Record<string, TabSignals> = {};
+    let watched = new Map<string, Watch>();
     const update = () => {
-      const map: Record<string, TabMeta> = {};
-      for (const s of sessions) map[s.id] = sessionToMeta(s, screens[s.id], signals[s.id]);
+      const map: Record<string, TabMeta> = {}, next = new Map<string, Watch>(), now = Date.now(), here = !document.hidden && document.hasFocus();
+      for (const s of sessions) {
+        const m = sessionToMeta(s, screens[s.id], signals[s.id]);
+        // Typing into it counts as looking, wherever it is shown.
+        const seen = here && (facing.current.has(s.id) || now - (signals[s.id]?.inputAt ?? 0) < 1000);
+        const w = follow(watched.get(s.id), m, seen, now);
+        next.set(s.id, w); map[s.id] = { ...m, light: w.light };
+      }
+      watched = next;
       if (!disposed) setTabMeta(map);
     };
+    relight.current = update;
+    window.addEventListener("focus", update);
     const onNotify = (event: Event) => {
       const { id, state, at } = (event as CustomEvent<{ id: string; state: "attention" | "ready"; at: number }>).detail;
       signals[id] = { ...signals[id], notify: { state, at } };
@@ -250,6 +266,7 @@ export default function App() {
     return () => {
       disposed = true;
       clearInterval(interval);
+      window.removeEventListener("focus", update);
       window.removeEventListener("mosaic-agent-screen", onScreen);
       window.removeEventListener("mosaic-agent-notify", onNotify);
       window.removeEventListener("mosaic-agent-input", onInput);
@@ -401,25 +418,7 @@ export default function App() {
   return (
     <div className="app" data-view={view} data-tucked={tucked || undefined}>
       <PrintGround working={wall.working} quiet={wall.quiet} tucked={tucked} night={theme === "night"} print={print} />
-      {tucked && (() => {
-        const metas = Object.values(tabMeta);
-        const working = metas.filter((m) => m.status === "running").length;
-        const waiting = metas.filter((m) => m.status === "attention").length;
-        return (
-          <button
-            className="tucked-pill"
-            data-pane-status={waiting ? "attention" : working ? "running" : "idle"}
-            onClick={() => screenshotToggleRef.current()}
-            title="Bring Mosaic back (⌘⇧S)"
-          >
-            <Mark />
-            <span className="tucked-name">mosaic</span>
-            {working > 0 && <span className="tucked-count tucked-working">{working}</span>}
-            {waiting > 0 && <span className="tucked-count tucked-waiting">{waiting}</span>}
-            <Icon name="restore" size={16} />
-          </button>
-        );
-      })()}
+      {tucked && <TuckedPill tabMeta={tabMeta} onBack={() => screenshotToggleRef.current()} />}
       <Nav
         workspaces={workspaces}
         tabMeta={tabMeta}

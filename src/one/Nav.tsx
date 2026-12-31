@@ -8,7 +8,8 @@ import { setTheme, useTheme } from "../lib/theme";
 import { useNarrow } from "../lib/useNarrow";
 import { makeWorkspace } from "../store/workspaces";
 import { Workspace } from "../types";
-import { G, note, Pop, turn } from "./bits";
+import { chatLight, count, lightWords, projectLights } from "../ai/light.ts";
+import { G, LightRow, note, Pop, turn } from "./bits";
 import { hueOf } from "./colours";
 import { goTo, habits, isReady, left, loadLeft, Place, ready, setProject, spot } from "./store";
 import { PROVIDERS, provider } from "../ai/providers.ts";
@@ -35,14 +36,14 @@ export default function Nav(p: Props) {
   const bar = useNarrow("(max-width: 619px)");
   useEffect(() => { document.documentElement.dataset.nav = bar ? "bar" : "top"; }, [bar]);
   const here = spot.use(), at = here.at, chats = useChats(), needs = teamNeeds.use(), theme = useTheme();
-  const wants = chats.filter((c) => c.asks.length || c.meta.unread).length, busy = chats.filter((c) => c.busy).length;
+  const lit = count(chats.map(chatLight)), red = lit.needs + lit.failed, homeN = red || lit.done || lit.busy, homeS = red ? "needs" : lit.done ? "done" : "busy";
   const running = Object.values(p.tabMeta).filter((m) => m.status === "running" || m.status === "attention" || m.status === "terminal").length;
   // A chat lights up the project it belongs to, and Home only when it has none.
   const within = at === "project" ? here.project : at === "chat" ? projectOf(p.workspaces, chats.find((c) => c.meta.id === here.chat)?.meta.project)?.id : undefined;
   const file = useRef<HTMLInputElement>(null);
   const tabs = useRef<HTMLDivElement>(null);
 
-  const item = (to: Place, name: string, icon: string, n = 0, needy = false) => <button className="nav-item" aria-current={at === to || (to === "home" && at === "chat" && !within) ? "page" : undefined} onClick={() => goTo({ at: to })}><G n={icon} /><span className="nav-name">{name}</span>{n > 0 && <i className="nav-n" data-needs={needy || undefined} aria-label={needy ? `${n} need you` : `${n} working`}>{n}</i>}</button>;
+  const item = (to: Place, name: string, icon: string, n = 0, s: "needs" | "done" | "busy" = "busy") => <button className="nav-item" aria-current={at === to || (to === "home" && at === "chat" && !within) ? "page" : undefined} onClick={() => goTo({ at: to })}><G n={icon} /><span className="nav-name">{name}</span>{n > 0 && <i className="nav-n" data-needs={s === "needs" || undefined} data-done={s === "done" || undefined} aria-label={`${n} ${s === "needs" ? "need you" : s === "done" ? "finished" : "working"}`}>{n}</i>}</button>;
   const add = () => { const w = makeWorkspace(`Project ${p.workspaces.length + 1}`); setProject(w.id, { side: "overview" }); p.onAdd(w); };
   const projects = <Pop label="Projects" className="proj-sheet" width={900} button={(on, t) => <button className="nav-item" aria-expanded={on} aria-current={within ? "page" : undefined} onClick={t}><G n="panes" /><span className="nav-name">Projects</span><G n="down" s={16} className="nav-chev" /></button>}>{(close) => <Projects {...p} here={within} onOpen={(id) => { p.onOpen(id); close(); }} onNew={() => { close(); add(); }} onFile={() => file.current?.click()} />}</Pop>;
   const inMore = MORE.some((m) => m[0] === at) || at === "about" || (bar && at === "library");
@@ -55,7 +56,7 @@ export default function Nav(p: Props) {
   const importer = <input ref={file} type="file" hidden accept=".zip,.mosaic.zip,.json,.mosaic.json,application/zip,application/json" onChange={(e) => { const f = e.target.files?.[0]; if (f) p.onImport(f); e.target.value = ""; }} />;
 
   if (bar) return <nav className="one nav nav-bar" aria-label="Main">
-    {item("home", "Home", "home", wants || busy, wants > 0)}{projects}{item("studio", "Studio", "studio")}{item("team", "Team", "team", needs.length, true)}{more}{drops}{importer}
+    {item("home", "Home", "home", homeN, homeS)}{projects}{item("studio", "Studio", "studio")}{item("team", "Team", "team", needs.length, "needs")}{more}{drops}{importer}
   </nav>;
   // The side of the one pane of glass: where you can go, your projects, and how much each AI has left.
   return <nav className="one nav nav-rail" aria-label="Main">
@@ -65,7 +66,7 @@ export default function Nav(p: Props) {
     </div>
     <button className="rail-new" onClick={() => { goTo({ at: "home" }); setTimeout(() => document.querySelector<HTMLTextAreaElement>(".hero textarea")?.focus(), 60); }}><G n="plus" s={19} /><span>Ask for something</span></button>
     <button className="nav-item rail-find" onClick={p.onFind} title="Find anything (⌘K)"><G n="search" /><span className="nav-name">Find</span><kbd>⌘K</kbd></button>
-    <div className="rail-places" ref={tabs}>{item("home", "Home", "home", wants || busy, wants > 0)}{item("studio", "Studio", "studio")}{item("team", "Team", "team", needs.length, true)}{item("library", "Library", "library")}{more}</div>
+    <div className="rail-places" ref={tabs}>{item("home", "Home", "home", homeN, homeS)}{item("studio", "Studio", "studio")}{item("team", "Team", "team", needs.length, "needs")}{item("library", "Library", "library")}{more}</div>
     <RailProjects {...p} here={within} onNew={add} onFile={() => file.current?.click()} />
     <RailLeft />
     {drops}{importer}
@@ -118,10 +119,9 @@ function Projects({ workspaces, tabMeta, here, onOpen, onRename, onDelete, onReo
     <div className="pop-title">Projects<small>Drag to rearrange</small></div>
     <div className="projs" {...list}>
       {workspaces.map((w, i) => {
-        const metas = w.panels.flatMap((x) => x.tabs.map((t) => tabMeta[t.id])), mine = chats.filter((c) => c.meta.project === w.id);
-        const need = metas.filter((m) => m?.status === "attention").length + mine.filter((c) => c.asks.length).length, busy = metas.filter((m) => m?.status === "running").length + mine.filter((c) => c.busy && !c.asks.length).length;
+        const n = projectLights(w, tabMeta, chats);
         return <div key={w.id} className="proj-card" data-workspace-id={w.id} data-glass={hueOf(i)} style={projectArt(w.id, i)} data-on={here === w.id || undefined} {...marks(i)}>
-          <button className="proj-go" aria-current={here === w.id ? "page" : undefined} onClick={() => { if (!moved.current) onOpen(w.id); }}><b><ProjectIcon id={w.id} i={i} />{turn(w.name)}</b><small>{need ? `${need} ${need === 1 ? "needs" : "need"} you` : busy ? `${busy} working` : `${w.panels.length} ${w.panels.length === 1 ? "pane" : "panes"}`}</small></button>
+          <button className="proj-go" aria-current={here === w.id ? "page" : undefined} onClick={() => { if (!moved.current) onOpen(w.id); }}><b><ProjectIcon id={w.id} i={i} />{turn(w.name)}<LightRow n={n} /></b><small>{lightWords(n)[0] ?? `${w.panels.length} ${w.panels.length === 1 ? "pane" : "panes"}`}</small></button>
           <ProjectMenu w={w} i={i} only={workspaces.length < 2} onRename={onRename} onExport={onExport} onDelete={onDelete} />
         </div>;
       })}
@@ -140,12 +140,11 @@ function RailProjects({ workspaces, tabMeta, here, onOpen, onRename, onDelete, o
   return <section className="rail-projects" aria-label="Projects">
     <header><h2>Projects</h2><button className="rail-icon" onClick={onNew} aria-label="New project" title="New project"><G n="plus" s={17} /></button></header>
     <div className="rail-list" {...list}>{workspaces.map((w, i) => {
-      const metas = w.panels.flatMap((x) => x.tabs.map((t) => tabMeta[t.id])), mine = chats.filter((c) => c.meta.project === w.id);
-      const need = metas.filter((m) => m?.status === "attention").length + mine.filter((c) => c.asks.length).length, busy = metas.filter((m) => m?.status === "running").length + mine.filter((c) => c.busy && !c.asks.length).length;
+      const n = projectLights(w, tabMeta, chats);
       return <div key={w.id} className="rail-row" {...marks(i)} onContextMenu={(e) => { e.preventDefault(); const b = e.currentTarget.querySelector<HTMLElement>(".proj-more button"); if (b?.getAttribute("aria-expanded") !== "true") b?.click(); }}>
         <button className="rail-proj" data-workspace-id={w.id} aria-current={here === w.id ? "page" : undefined} onClick={() => { if (!moved.current) onOpen(w.id); }} title={w.name}>
           <ProjectFace id={w.id} i={i} /><span className="nav-name">{w.name}</span>
-          {need > 0 ? <i className="nav-n" data-needs aria-label={`${need} need you`}>{need}</i> : busy > 0 ? <i className="led" data-s="busy" aria-label={`${busy} working`} /> : null}
+          <LightRow n={n} />
         </button>
         <ProjectMenu w={w} i={i} only={workspaces.length < 2} onRename={onRename} onExport={onExport} onDelete={onDelete} />
       </div>;
